@@ -1,0 +1,127 @@
+import { useState } from 'react';
+import { AlertCircle, FileText, Film, Image as ImageIcon, Mic, Sparkles } from 'lucide-react';
+import { AnalysisReportView } from '../components/AnalysisReportView';
+import { ForensicDropzone } from '../components/ForensicDropzone';
+import { api } from '../services/api';
+import type { AnalysisRecord, MediaType } from '../types';
+
+function detectMediaTypeFromFile(file: File): MediaType | null {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.png') || name.endsWith('.webp')) {
+    return 'image';
+  }
+  if (name.endsWith('.mp4') || name.endsWith('.mov') || name.endsWith('.avi')) {
+    return 'video';
+  }
+  if (name.endsWith('.wav') || name.endsWith('.mp3')) {
+    return 'audio';
+  }
+  if (name.endsWith('.pdf')) {
+    return 'document';
+  }
+  return null;
+}
+
+export function NewAnalysisPage() {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [detectedType, setDetectedType] = useState<MediaType>('image');
+  const [referenceSha, setReferenceSha] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<AnalysisRecord | null>(null);
+
+  const handleSelect = (file: File | null) => {
+    setSelectedFile(file);
+    setError(null);
+    setResult(null);
+    if (file) {
+      const inferred = detectMediaTypeFromFile(file);
+      if (inferred) setDetectedType(inferred);
+    }
+  };
+
+  const handleAnalyze = async () => {
+    if (!selectedFile) return;
+    setAnalyzing(true);
+    setError(null);
+    try {
+      const res = await api.analyzeMedia(detectedType, selectedFile, referenceSha);
+      setResult(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#00E5FF]">
+          <Sparkles className="h-3.5 w-3.5" />
+          Central AI Analysis Router
+        </span>
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F7FF] mt-1">
+          New Evidence Verification
+        </h1>
+        <p className="text-sm text-[#8994A8] mt-1">
+          Automatically identifies file modality and routes evidence to the appropriate AI, forensic, and cryptographic verification engine.
+        </p>
+      </div>
+
+      {/* Modality Target Selector (auto-selected on file drop, manual override for JPG/PNG document verification) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { key: 'image' as MediaType, label: 'Image Detection', icon: ImageIcon, desc: 'JPG, JPEG, PNG, WEBP' },
+          { key: 'video' as MediaType, label: 'Video Detection', icon: Film, desc: 'MP4, MOV, AVI' },
+          { key: 'audio' as MediaType, label: 'Audio Detection', icon: Mic, desc: 'WAV, MP3' },
+          { key: 'document' as MediaType, label: 'Document Verify', icon: FileText, desc: 'PDF, JPG, PNG' },
+        ].map((m) => {
+          const Icon = m.icon;
+          const active = detectedType === m.key;
+          return (
+            <button
+              key={m.key}
+              type="button"
+              disabled={analyzing}
+              onClick={() => setDetectedType(m.key)}
+              className={`rounded-xl border p-3.5 text-left transition ${
+                active
+                  ? 'border-[#00E5FF]/60 bg-[#00E5FF]/10 shadow-glow-sm'
+                  : 'border-[#202F4C] bg-[#101827] hover:border-[#00E5FF]/30'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Icon className={`h-4 w-4 ${active ? 'text-[#00E5FF]' : 'text-[#8994A8]'}`} />
+                <span className="text-xs font-semibold text-[#F5F7FF]">{m.label}</span>
+              </div>
+              <p className="font-mono text-[10px] text-[#8994A8] mt-1">{m.desc}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      <ForensicDropzone
+        title="Unified Forensic Intake"
+        subtitle={`Target Engine: ${detectedType.toUpperCase()} Verification Pipeline`}
+        accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.avi,.wav,.mp3,.pdf"
+        supportedFormats={['JPG/PNG/WEBP', 'MP4/MOV/AVI', 'WAV/MP3', 'PDF']}
+        selectedFile={selectedFile}
+        onSelectFile={handleSelect}
+        referenceSha256={referenceSha}
+        onReferenceSha256Change={setReferenceSha}
+        analyzing={analyzing}
+        onStartAnalysis={handleAnalyze}
+      />
+
+      {error && (
+        <div className="rounded-xl border border-[#FF4D67]/45 bg-[#FF4D67]/10 px-4 py-3 text-sm text-[#FF4D67] flex items-start gap-2.5">
+          <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {result && <AnalysisReportView record={result} />}
+    </div>
+  );
+}

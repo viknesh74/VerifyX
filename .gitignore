@@ -1,0 +1,51 @@
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+backend/.venv/
+venv/
+.venv/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Uploaded evidence, generated reports & model weights (NEVER commit)
+backend/uploads/
+backend/reports/
+backend/tools/
+backend/tests/eval_samples/
+backend/.verifyx_secret
+uploads/
+reports/
+models/*.safetensors
+models/*.bin
+models/*.onnx
+models/*.pt
+models/*.pth
+models/hf_cache/
+*.safetensors
+*.ckpt
+
+# Environment & secrets
+.env
+.env.local
+backend/.env
+frontend/.env
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
