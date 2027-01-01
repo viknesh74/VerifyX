@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Film } from 'lucide-react';
 import { AnalysisReportView } from '../components/AnalysisReportView';
 import { ForensicDropzone } from '../components/ForensicDropzone';
+import { VIDEO_ACCEPT, VIDEO_FORMAT_LABELS } from '../constants/mediaFormats';
 import { api } from '../services/api';
 import type { AnalysisRecord } from '../types';
 
 export function VideoAnalysisPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewUnsupported, setPreviewUnsupported] = useState(false);
   const [referenceSha, setReferenceSha] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +17,7 @@ export function VideoAnalysisPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
+    setPreviewUnsupported(false);
     if (!selectedFile) {
       setPreviewUrl(null);
       return;
@@ -55,15 +58,15 @@ export function VideoAnalysisPage() {
           Video Frame Extraction & Deepfake Timeline Analysis
         </h1>
         <p className="text-sm text-[#8994A8] mt-1">
-          Extracts evenly sampled frames using OpenCV, detects faces with ResNet-10 SSD, scores per-frame manipulation, and plots an interactive timestamp timeline.
+          Extracts evenly sampled frames across VLC-compatible containers (MP4, MKV, MOV, AVI, WEBM, FLV, WMV, TS, MPG, 3GP, M4V) via OpenCV/FFmpeg, detects faces with ResNet-10 SSD, and scores per-frame manipulation.
         </p>
       </div>
 
       <ForensicDropzone
         title="Upload Video Evidence"
-        subtitle="Samples representative frames to detect face-swap and synthetic video artifacts."
-        accept=".mp4,.mov,.avi"
-        supportedFormats={['MP4', 'MOV', 'AVI']}
+        subtitle="Samples representative frames across VLC & standard video containers to detect manipulation artifacts."
+        accept={VIDEO_ACCEPT}
+        supportedFormats={VIDEO_FORMAT_LABELS}
         selectedFile={selectedFile}
         onSelectFile={(f) => {
           setSelectedFile(f);
@@ -81,12 +84,19 @@ export function VideoAnalysisPage() {
           <p className="font-mono text-xs uppercase text-[#8994A8]">
             Evidence Video Player (click any timeline frame below to seek)
           </p>
-          <video
-            ref={videoRef}
-            src={previewUrl}
-            controls
-            className="w-full max-h-96 rounded-xl bg-black border border-[#22314F]"
-          />
+          {previewUnsupported ? (
+            <div className="rounded-xl border border-[#FFB547]/30 bg-[#FFB547]/8 px-4 py-3 text-xs text-[#FFD58A]">
+              Browser video preview does not natively decode this VLC container/codec, but VerifyX server-side OpenCV and FFmpeg extraction will still analyse its frames cleanly.
+            </div>
+          ) : (
+            <video
+              ref={videoRef}
+              src={previewUrl}
+              controls
+              onError={() => setPreviewUnsupported(true)}
+              className="w-full max-h-96 rounded-xl bg-black border border-[#22314F]"
+            />
+          )}
         </div>
       )}
 

@@ -13,15 +13,15 @@ import numpy as np
 import soundfile as sf
 import torch
 
-from app.config import TEMP_DIR
+from app.config import TEMP_DIR, VIDEO_CONTAINER_EXTENSIONS
 from app.detectors.model_registry import registry
 from app.schemas.analysis import IndicatorItem
 from app.utils.file_security import cleanup_file
 
 AUDIO_LIMITATIONS = [
     "MelodyMachine/Deepfake-audio-detection-V2 is a Wav2Vec2 sequence classifier trained on specific English/benchmark spoofing corpora; unseen TTS/VC engines, noisy backgrounds, or non-English speech may degrade accuracy.",
-    "For MP4/M4A/AAC/MP3/OGG/WEBM containers, VerifyX demuxes only the audio track via FFmpeg into 16 kHz mono PCM; visual frames inside MP4/WEBM containers are not inspected by Audio Detection.",
-    "Heavy lossy audio compression (low-bitrate MP3/AAC/WhatsApp re-encoding) can alter high-frequency vocoder artifacts.",
+    "For VLC-compatible video and audio containers (MP4/MKV/AVI/MOV/FLV/WMV/TS/MPG/3GP/M4A/AAC/OGG/OPUS/WMA/WEBM/AMR), VerifyX demuxes only the audio track via FFmpeg into 16 kHz mono PCM; visual frames are not inspected by Audio Detection.",
+    "Heavy lossy audio compression (low-bitrate MP3/AAC/WMA/WhatsApp re-encoding) can alter high-frequency vocoder artifacts.",
     "Acoustic telemetry (spectral centroid, flatness, ZCR) characterizes signal physics and is not standalone proof of synthetic speech.",
 ]
 
@@ -109,7 +109,7 @@ def _extract_waveform_and_features(audio: np.ndarray, sr: int = 16000) -> dict[s
 def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]:
     """Run Librosa feature extraction and Wav2Vec2 synthetic speech detection across windows."""
     ext = file_path.suffix.lower()
-    extracted_from_container = ext in {".mp4", ".webm"} or bool(audio_meta.get("has_video_stream"))
+    extracted_from_container = ext in VIDEO_CONTAINER_EXTENSIONS or bool(audio_meta.get("has_video_stream"))
     try:
         audio_16k, orig_sr = _load_audio_16k_mono(file_path)
     except NoAudioStreamError as exc:

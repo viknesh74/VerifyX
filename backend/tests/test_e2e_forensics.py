@@ -221,6 +221,58 @@ def _create_synthetic_speech_samples(tmpdir: Path, sample_mp4: Path) -> tuple[Pa
     return wav_path, mp3_path, m4a_path, ogg_path, av_mp4_path
 
 
+def _create_vlc_samples(tmpdir: Path, sample_mp4: Path, speech_wav: Path) -> tuple[dict[str, Path], dict[str, Path]]:
+    """Create representative VLC-compatible video and audio container fixtures via FFmpeg."""
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    vlc_videos: dict[str, Path] = {}
+    video_specs = [
+        ("MKV", tmpdir / "vlc_sample.mkv", ["-c:v", "libx264", "-c:a", "aac"]),
+        ("FLV", tmpdir / "vlc_sample.flv", ["-c:v", "flv", "-c:a", "mp3", "-ar", "22050"]),
+        ("WMV", tmpdir / "vlc_sample.wmv", ["-c:v", "wmv2", "-c:a", "wmav2"]),
+        ("TS", tmpdir / "vlc_sample.ts", ["-c:v", "mpeg2video", "-c:a", "mp2"]),
+        ("MPG", tmpdir / "vlc_sample.mpg", ["-r", "25", "-c:v", "mpeg1video", "-c:a", "mp2"]),
+    ]
+    for label, out_path, codec_args in video_specs:
+        subprocess.run(
+            [
+                ffmpeg_exe,
+                "-y",
+                "-stream_loop",
+                "-1",
+                "-i",
+                str(sample_mp4),
+                "-i",
+                str(speech_wav),
+                *codec_args,
+                "-shortest",
+                str(out_path),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=30,
+        )
+        vlc_videos[label] = out_path
+
+    vlc_audios: dict[str, Path] = {}
+    audio_specs = [
+        ("OPUS", tmpdir / "vlc_sample.opus", ["-c:a", "libopus"]),
+        ("WMA", tmpdir / "vlc_sample.wma", ["-c:a", "wmav2"]),
+        ("AIFF", tmpdir / "vlc_sample.aiff", ["-c:a", "pcm_s16be"]),
+        ("AMR", tmpdir / "vlc_sample.amr", ["-c:a", "libopencore_amrnb", "-ar", "8000", "-ac", "1"]),
+    ]
+    for label, out_path, codec_args in audio_specs:
+        subprocess.run(
+            [ffmpeg_exe, "-y", "-i", str(speech_wav), *codec_args, str(out_path)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=20,
+        )
+        vlc_audios[label] = out_path
+    return vlc_videos, vlc_audios
+
+
 def run_suite() -> None:
     created_ids_user_a: list[str] = []
 
@@ -249,6 +301,7 @@ def run_suite() -> None:
         doc_scan_png = _create_document_scan_png(tmpdir)
         sample_mp4 = _create_test_video(tmpdir, photo_path)
         speech_wav, speech_mp3, speech_m4a, speech_ogg, speech_mp4 = _create_synthetic_speech_samples(tmpdir, sample_mp4)
+        vlc_videos, vlc_audios = _create_vlc_samples(tmpdir, sample_mp4, speech_wav)
 
         with TestClient(app) as client:
             print("1. Checking /api/health...")
@@ -349,33 +402,46 @@ def run_suite() -> None:
             assert "ela_heatmap_b64" in d_ai["details"]
             print(f"   Synthetic image: status={d_ai['final_status']}, pred={d_ai['model_prediction']} ({d_ai['confidence_score']}%)")
 
-            print("5. Testing Video Frame Extraction & Timeline...")
-            with sample_mp4.open("rb") as fp:
-                r_vid = client.post("/api/analyze/video", headers=hdr_a, files={"file": ("sample_clip.mp4", fp, "video/mp4")})
-            assert r_vid.status_code == 200, r_vid.text
-            d_vid = r_vid.json()
-            created_ids_user_a.append(d_vid["id"])
-            assert d_vid["details"]["frames_analyzed"] >= 1
-            assert d_vid["inference_mode"] == "live_model"
-            print(f"   Video: frames={d_vid['details']['frames_analyzed']}, status={d_vid['final_status']}, pred={d_vid['model_prediction']}")
+            print("5. Testing Video Frame Extraction & Timeline (MP4 + VLC containers: MKV, FLV, WMV, TS, MPG)...")
+            video_cases = [("MP4", sample_mp4, "video/mp4")] + [
+                (label, vpath, "application/octet-stream") for label, vpath in vlc_videos.items()
+            ]
+            for vlabel, vpath, vmime in video_cases:
+                with vpath.open("rb") as fp:
+                    r_vid = client.post("/api/analyze/video", headers=hdr_a, files={"file": (vpath.name, fp, vmime)})
+                assert r_vid.status_code == 200, f"{vlabel}: {r_vid.text}"
+                d_vid = r_vid.json()
+                created_ids_user_a.append(d_vid["id"])
+                assert d_vid["details"]["frames_analyzed"] >= 1, f"{vlabel}: {d_vid}"
+                assert d_vid["inference_mode"] == "live_model", f"{vlabel}: {d_vid}"
+                print(
+                    f"   Video ({vlabel}): frames={d_vid['details']['frames_analyzed']}, "
+                    f"status={d_vid['final_status']}, pred={d_vid['model_prediction']}"
+                )
 
-            print("6. Testing Audio Synthetic Speech Detection (WAV, MP3, M4A, OGG, MP4 Audio Track & Silent MP4)...")
-            for label, apath, amime in [
-                ("WAV", speech_wav, "audio/wav"),
-                ("MP3", speech_mp3, "audio/mpeg"),
-                ("M4A", speech_m4a, "audio/mp4"),
-                ("OGG", speech_ogg, "audio/ogg"),
-                ("MP4_AUDIO", speech_mp4, "video/mp4"),
-            ]:
+            print("6. Testing Audio Synthetic Speech Detection (WAV, MP3, M4A, OGG, VLC Audio + Container Demux)...")
+            audio_cases = [
+                ("WAV", speech_wav, "audio/wav", False),
+                ("MP3", speech_mp3, "audio/mpeg", False),
+                ("M4A", speech_m4a, "audio/mp4", False),
+                ("OGG", speech_ogg, "audio/ogg", False),
+                ("MP4_AUDIO", speech_mp4, "video/mp4", True),
+                ("MKV_AUDIO", vlc_videos["MKV"], "video/x-matroska", True),
+                ("OPUS", vlc_audios["OPUS"], "audio/ogg", False),
+                ("WMA", vlc_audios["WMA"], "audio/x-ms-wma", False),
+                ("AIFF", vlc_audios["AIFF"], "audio/x-aiff", False),
+                ("AMR", vlc_audios["AMR"], "audio/amr", False),
+            ]
+            for label, apath, amime, expect_container in audio_cases:
                 with apath.open("rb") as fp:
                     r_aud = client.post("/api/analyze/audio", headers=hdr_a, files={"file": (apath.name, fp, amime)})
-                assert r_aud.status_code == 200, r_aud.text
+                assert r_aud.status_code == 200, f"{label}: {r_aud.text}"
                 d_aud = r_aud.json()
                 created_ids_user_a.append(d_aud["id"])
                 assert d_aud["inference_mode"] == "live_model", d_aud
                 assert len(d_aud["details"]["waveform_points"]) >= 10
                 assert len(d_aud["details"]["segments"]) >= 1
-                if label == "MP4_AUDIO":
+                if expect_container:
                     assert d_aud["details"].get("extracted_from_container") is True, d_aud["details"]
                     assert d_aud["metadata"].get("sample_rate") is not None, d_aud["metadata"]
                     assert any(ind["code"] == "AUDIO_TRACK_EXTRACTED" for ind in d_aud["indicators"])
@@ -457,6 +523,21 @@ def run_suite() -> None:
                     files={"file": ("fake_audio.mp4", fp, "video/mp4")},
                 )
             assert r_aud_spoof.status_code == 400
+
+            r_vid_spoof_ts = client.post(
+                "/api/analyze/video",
+                headers=hdr_a,
+                files={"file": ("not_really_a_stream.ts", io.BytesIO(b"plain text disguised as ts"), "video/mp2t")},
+            )
+            assert r_vid_spoof_ts.status_code == 400
+
+            with doc_scan_png.open("rb") as fp:
+                r_vid_spoof_mkv = client.post(
+                    "/api/analyze/video",
+                    headers=hdr_a,
+                    files={"file": ("not_mkv.mkv", fp, "video/x-matroska")},
+                )
+            assert r_vid_spoof_mkv.status_code == 400
 
             oversized = io.BytesIO(b"\x89PNG\r\n\x1a\n" + (b"0" * (51 * 1024 * 1024)))
             r_big = client.post(

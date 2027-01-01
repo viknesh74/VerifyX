@@ -135,8 +135,68 @@ def extract_image_metadata(file_path: Path) -> dict[str, Any]:
     return meta
 
 
+def _probe_media_stream_ffmpeg(file_path: Path) -> dict[str, Any]:
+    """Probe container duration, video stream specs, and audio stream specs via FFmpeg stderr header dump."""
+    info: dict[str, Any] = {"has_audio_stream": False, "has_video_stream": False}
+    try:
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        proc = subprocess.run(
+            [ffmpeg_exe, "-hide_banner", "-i", str(file_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=15,
+        )
+        stderr = proc.stderr or ""
+    except Exception as exc:
+        info["probe_error"] = str(exc)
+        return info
+
+    dur_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr)
+    if dur_match:
+        h, m, s = int(dur_match.group(1)), int(dur_match.group(2)), float(dur_match.group(3))
+        info["duration_seconds"] = round(h * 3600 + m * 60 + s, 3)
+
+    video_match = re.search(r"Stream\s+#\d+:\d+.*?\bVideo:\s*([^\r\n]+)", stderr)
+    if video_match:
+        info["has_video_stream"] = True
+        vdesc = video_match.group(1)
+        vcodec = re.match(r"([A-Za-z0-9_.-]+)", vdesc.strip())
+        if vcodec:
+            info["video_codec"] = vcodec.group(1).upper()
+        res_match = re.search(r"\b(\d{2,5})x(\d{2,5})\b", vdesc)
+        if res_match:
+            info["width"] = int(res_match.group(1))
+            info["height"] = int(res_match.group(2))
+        fps_match = re.search(r"(\d+(?:\.\d+)?)\s*fps\b", vdesc)
+        if fps_match:
+            info["fps"] = round(float(fps_match.group(1)), 3)
+
+    audio_match = re.search(r"Stream\s+#\d+:\d+.*?\bAudio:\s*([^\r\n]+)", stderr)
+    if audio_match:
+        info["has_audio_stream"] = True
+        desc = audio_match.group(1)
+        codec_match = re.match(r"([A-Za-z0-9_.-]+)", desc.strip())
+        if codec_match:
+            info["subtype"] = codec_match.group(1).upper()
+        sr_match = re.search(r"(\d+)\s*Hz", desc)
+        if sr_match:
+            info["sample_rate"] = int(sr_match.group(1))
+        if re.search(r"\bmono\b", desc, re.IGNORECASE):
+            info["channels"] = 1
+        elif re.search(r"\bstereo\b", desc, re.IGNORECASE):
+            info["channels"] = 2
+        elif ch_match := re.search(r"(\d+)\s*channels?", desc, re.IGNORECASE):
+            info["channels"] = int(ch_match.group(1))
+        br_match = re.search(r"(\d+)\s*kb/s", desc)
+        if br_match:
+            info["bitrate_kbps"] = int(br_match.group(1))
+
+    return info
+
+
 def extract_video_metadata(file_path: Path) -> dict[str, Any]:
-    """Extract container specs (duration, fps, resolution, frame count, codec) via OpenCV."""
+    """Extract container specs (duration, fps, resolution, frame count, codec) via OpenCV with FFmpeg fallback."""
     meta: dict[str, Any] = {
         "width": None,
         "height": None,
@@ -170,55 +230,20 @@ def extract_video_metadata(file_path: Path) -> dict[str, Any]:
             )
     finally:
         cap.release()
+
+    if (
+        meta["duration_seconds"] is None
+        or meta["width"] is None
+        or meta["fps"] is None
+        or meta["fourcc_codec"] is None
+    ):
+        probed = _probe_media_stream_ffmpeg(file_path)
+        meta["width"] = meta["width"] or probed.get("width")
+        meta["height"] = meta["height"] or probed.get("height")
+        meta["fps"] = meta["fps"] or probed.get("fps")
+        meta["duration_seconds"] = meta["duration_seconds"] or probed.get("duration_seconds")
+        meta["fourcc_codec"] = meta["fourcc_codec"] or probed.get("video_codec")
     return meta
-
-
-def _probe_audio_stream_ffmpeg(file_path: Path) -> dict[str, Any]:
-    """Probe container and audio stream specs via ffmpeg stderr header dump."""
-    info: dict[str, Any] = {"has_audio_stream": False, "has_video_stream": False}
-    try:
-        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-        proc = subprocess.run(
-            [ffmpeg_exe, "-hide_banner", "-i", str(file_path)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=15,
-        )
-        stderr = proc.stderr or ""
-    except Exception as exc:
-        info["probe_error"] = str(exc)
-        return info
-
-    dur_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr)
-    if dur_match:
-        h, m, s = int(dur_match.group(1)), int(dur_match.group(2)), float(dur_match.group(3))
-        info["duration_seconds"] = round(h * 3600 + m * 60 + s, 3)
-
-    if re.search(r"Stream\s+#\d+:\d+.*?\bVideo:", stderr):
-        info["has_video_stream"] = True
-
-    audio_match = re.search(r"Stream\s+#\d+:\d+.*?\bAudio:\s*([^\r\n]+)", stderr)
-    if audio_match:
-        info["has_audio_stream"] = True
-        desc = audio_match.group(1)
-        codec_match = re.match(r"([A-Za-z0-9_.-]+)", desc.strip())
-        if codec_match:
-            info["subtype"] = codec_match.group(1).upper()
-        sr_match = re.search(r"(\d+)\s*Hz", desc)
-        if sr_match:
-            info["sample_rate"] = int(sr_match.group(1))
-        if re.search(r"\bmono\b", desc, re.IGNORECASE):
-            info["channels"] = 1
-        elif re.search(r"\bstereo\b", desc, re.IGNORECASE):
-            info["channels"] = 2
-        elif ch_match := re.search(r"(\d+)\s*channels?", desc, re.IGNORECASE):
-            info["channels"] = int(ch_match.group(1))
-        br_match = re.search(r"(\d+)\s*kb/s", desc)
-        if br_match:
-            info["bitrate_kbps"] = int(br_match.group(1))
-
-    return info
 
 
 def extract_audio_metadata(file_path: Path) -> dict[str, Any]:
@@ -248,7 +273,7 @@ def extract_audio_metadata(file_path: Path) -> dict[str, Any]:
             }
         )
     except Exception as exc:
-        probed = _probe_audio_stream_ffmpeg(file_path)
+        probed = _probe_media_stream_ffmpeg(file_path)
         meta["has_video_stream"] = bool(probed.get("has_video_stream"))
         if probed.get("has_audio_stream"):
             meta.update(

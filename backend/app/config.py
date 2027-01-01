@@ -70,6 +70,81 @@ AUDIO_MODEL_ID = os.getenv(
 )
 OFFLINE_MODELS = os.getenv("VERIFYX_OFFLINE_MODELS", "false").lower() == "true"
 
+# Shared VLC / FFmpeg-supported container & audio extensions per Verification Module
+VIDEO_CONTAINER_EXTENSIONS: set[str] = {
+    ".mp4",
+    ".mov",
+    ".avi",
+    ".mkv",
+    ".webm",
+    ".flv",
+    ".wmv",
+    ".ts",
+    ".mts",
+    ".m2ts",
+    ".mpg",
+    ".mpeg",
+    ".vob",
+    ".3gp",
+    ".m4v",
+}
+
+AUDIO_ONLY_EXTENSIONS: set[str] = {
+    ".wav",
+    ".mp3",
+    ".m4a",
+    ".aac",
+    ".ogg",
+    ".opus",
+    ".flac",
+    ".wma",
+    ".aiff",
+    ".aif",
+    ".amr",
+    ".mka",
+}
+
+_VIDEO_MIMES: set[str] = {
+    "video/mp4",
+    "video/quicktime",
+    "video/x-msvideo",
+    "video/avi",
+    "video/x-matroska",
+    "video/webm",
+    "video/x-flv",
+    "video/x-ms-wmv",
+    "video/mp2t",
+    "video/mpeg",
+    "video/3gpp",
+    "video/x-m4v",
+}
+
+_AUDIO_MIMES: set[str] = {
+    "audio/wav",
+    "audio/x-wav",
+    "audio/wave",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/x-mpeg",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/aac",
+    "audio/x-aac",
+    "audio/aacp",
+    "audio/ogg",
+    "application/ogg",
+    "audio/opus",
+    "audio/flac",
+    "audio/x-flac",
+    "audio/x-ms-wma",
+    "audio/wma",
+    "audio/x-aiff",
+    "audio/aiff",
+    "audio/amr",
+    "audio/webm",
+    "audio/x-matroska",
+}
+
 # Allowed File Extensions & MIME Types per Verification Module
 ALLOWED_MEDIA: dict[str, dict[str, set[str]]] = {
     "image": {
@@ -77,37 +152,12 @@ ALLOWED_MEDIA: dict[str, dict[str, set[str]]] = {
         "mimes": {"image/jpeg", "image/png", "image/webp"},
     },
     "video": {
-        "extensions": {".mp4", ".mov", ".avi"},
-        "mimes": {
-            "video/mp4",
-            "video/quicktime",
-            "video/x-msvideo",
-            "video/avi",
-            "application/octet-stream",
-        },
+        "extensions": VIDEO_CONTAINER_EXTENSIONS,
+        "mimes": _VIDEO_MIMES | {"application/octet-stream"},
     },
     "audio": {
-        "extensions": {".wav", ".mp3", ".m4a", ".mp4", ".aac", ".ogg", ".flac", ".webm"},
-        "mimes": {
-            "audio/wav",
-            "audio/x-wav",
-            "audio/wave",
-            "audio/mpeg",
-            "audio/mp3",
-            "audio/x-mpeg",
-            "audio/mp4",
-            "audio/x-m4a",
-            "video/mp4",
-            "audio/aac",
-            "audio/x-aac",
-            "audio/aacp",
-            "audio/ogg",
-            "application/ogg",
-            "audio/flac",
-            "audio/x-flac",
-            "audio/webm",
-            "video/webm",
-        },
+        "extensions": AUDIO_ONLY_EXTENSIONS | VIDEO_CONTAINER_EXTENSIONS,
+        "mimes": _AUDIO_MIMES | _VIDEO_MIMES,
     },
     "document": {
         "extensions": {".pdf", ".jpg", ".jpeg", ".png"},

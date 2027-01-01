@@ -103,17 +103,22 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
     if not samples:
         return {
             "inference_mode": "deterministic_forensics",
-            "model_used": "OpenCV Video Frame Extractor",
+            "model_used": "OpenCV / FFmpeg Video Frame Extractor",
             "prediction": "Unreadable Video Stream",
             "confidence_score": None,
             "is_suspicious_ai": False,
+            "is_inconclusive": True,
+            "inconclusive_reason": (
+                "Automated video classification could not run because neither OpenCV nor FFmpeg could extract "
+                "decodable visual frames from the uploaded file, and no cryptographic provenance was present."
+            ),
             "indicators": [
                 IndicatorItem(
                     code="VIDEO_DECODE_FAILED",
                     category="structure",
-                    severity="medium",
+                    severity="low",
                     title="Unable to Decode Video Frames",
-                    detail="Neither OpenCV nor FFmpeg could extract frames from the uploaded video stream.",
+                    detail="Neither OpenCV nor FFmpeg could extract frames from the uploaded stream (it may be audio-only or use an unsupported codec).",
                 )
             ],
             "details": {"frames_analyzed": 0, "frames": [], "suspicious_frame_count": 0},

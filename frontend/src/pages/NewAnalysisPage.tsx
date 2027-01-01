@@ -2,6 +2,12 @@ import { useState } from 'react';
 import { AlertCircle, FileText, Film, Image as ImageIcon, Mic, Sparkles } from 'lucide-react';
 import { AnalysisReportView } from '../components/AnalysisReportView';
 import { ForensicDropzone } from '../components/ForensicDropzone';
+import {
+  AUDIO_ACCEPT,
+  hasAudioOnlyExtension,
+  hasVideoContainerExtension,
+  VIDEO_ACCEPT,
+} from '../constants/mediaFormats';
 import { api } from '../services/api';
 import type { AnalysisRecord, MediaType } from '../types';
 
@@ -10,19 +16,11 @@ function detectMediaTypeFromFile(file: File): MediaType | null {
   if (name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.png') || name.endsWith('.webp')) {
     return 'image';
   }
-  if (name.endsWith('.mp4') || name.endsWith('.mov') || name.endsWith('.avi')) {
-    return 'video';
-  }
-  if (
-    name.endsWith('.wav') ||
-    name.endsWith('.mp3') ||
-    name.endsWith('.m4a') ||
-    name.endsWith('.aac') ||
-    name.endsWith('.ogg') ||
-    name.endsWith('.flac') ||
-    name.endsWith('.webm')
-  ) {
+  if (hasAudioOnlyExtension(name)) {
     return 'audio';
+  }
+  if (hasVideoContainerExtension(name)) {
+    return 'video';
   }
   if (name.endsWith('.pdf')) {
     return 'document';
@@ -81,8 +79,8 @@ export function NewAnalysisPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { key: 'image' as MediaType, label: 'Image Detection', icon: ImageIcon, desc: 'JPG, JPEG, PNG, WEBP' },
-          { key: 'video' as MediaType, label: 'Video Detection', icon: Film, desc: 'MP4, MOV, AVI' },
-          { key: 'audio' as MediaType, label: 'Audio Detection', icon: Mic, desc: 'WAV, MP3, M4A, MP4, OGG, FLAC' },
+          { key: 'video' as MediaType, label: 'Video Detection', icon: Film, desc: 'MP4, MKV, MOV, AVI, FLV, WMV, TS, MPG' },
+          { key: 'audio' as MediaType, label: 'Audio Detection', icon: Mic, desc: 'WAV, MP3, M4A, OPUS, WMA, OGG, FLAC, VLC' },
           { key: 'document' as MediaType, label: 'Document Verify', icon: FileText, desc: 'PDF, JPG, PNG' },
         ].map((m) => {
           const Icon = m.icon;
@@ -112,8 +110,8 @@ export function NewAnalysisPage() {
       <ForensicDropzone
         title="Unified Forensic Intake"
         subtitle={`Target Engine: ${detectedType.toUpperCase()} Verification Pipeline`}
-        accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.avi,.wav,.mp3,.m4a,.aac,.ogg,.flac,.webm,.pdf"
-        supportedFormats={['JPG/PNG/WEBP', 'MP4/MOV/AVI', 'WAV/MP3/M4A/MP4/OGG', 'PDF']}
+        accept={Array.from(new Set(['.jpg', '.jpeg', '.png', '.webp', '.pdf', ...VIDEO_ACCEPT.split(','), ...AUDIO_ACCEPT.split(',')])).join(',')}
+        supportedFormats={['JPG/PNG/WEBP', 'MP4/MKV/AVI/MOV/FLV/WMV/TS/MPG', 'WAV/MP3/M4A/OPUS/WMA/OGG/FLAC', 'PDF']}
         selectedFile={selectedFile}
         onSelectFile={handleSelect}
         referenceSha256={referenceSha}

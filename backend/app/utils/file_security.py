@@ -37,22 +37,35 @@ def sanitize_filename(filename: str | None) -> str:
     return cleaned[:160]
 
 
+def _is_mpeg_ts(header: bytes) -> bool:
+    """Detect 188-byte MPEG-TS or 192-byte M2TS transport stream packet sync bytes (0x47)."""
+    if len(header) >= 189 and header[0] == 0x47 and header[188] == 0x47:
+        return True
+    if len(header) >= 197 and header[4] == 0x47 and header[196] == 0x47:
+        return True
+    return False
+
+
+_MAGIC_MIME_OVERRIDES: dict[tuple[str, str], str] = {
+    (".mov", "video/mp4"): "video/quicktime",
+    (".m4a", "video/mp4"): "audio/mp4",
+    (".m4v", "video/mp4"): "video/x-m4v",
+    (".3gp", "video/mp4"): "video/3gpp",
+    (".wma", "video/x-ms-wmv"): "audio/x-ms-wma",
+    (".mka", "video/x-matroska"): "audio/x-matroska",
+}
+
+
 def _inspect_magic_mime(header: bytes, extension: str) -> str | None:
     """Detect real MIME type from magic bytes with explicit container checks."""
     if extension == ".pdf":
-        if header.lstrip().startswith(b"%PDF-"):
-            return "application/pdf"
-        return None
+        return "application/pdf" if header.lstrip().startswith(b"%PDF-") else None
 
     kind = filetype.guess(header)
     if kind:
-        if extension == ".mov" and kind.mime == "video/mp4":
-            return "video/quicktime"
-        if extension == ".m4a" and kind.mime in {"video/mp4", "audio/mp4"}:
-            return "audio/mp4"
-        return kind.mime
+        return _MAGIC_MIME_OVERRIDES.get((extension, kind.mime), kind.mime)
 
-    # Fallback check for raw MP3 / AAC frames without container wrapper
+    # Fallback checks for streams/containers without high-level filetype rules
     if extension == ".mp3" and len(header) >= 2:
         if header.startswith(b"ID3") or (header[0] == 0xFF and (header[1] & 0xE0) == 0xE0):
             return "audio/mpeg"
@@ -61,21 +74,43 @@ def _inspect_magic_mime(header: bytes, extension: str) -> str | None:
             return "audio/aac"
     if extension == ".flac" and header.startswith(b"fLaC"):
         return "audio/flac"
-    if extension == ".ogg" and header.startswith(b"OggS"):
+    if extension in {".ogg", ".opus"} and header.startswith(b"OggS"):
         return "audio/ogg"
-    # Fallback check for RIFF WAVE / AVI
+    if extension == ".amr" and header.startswith((b"#!AMR\n", b"#!AMR-WB\n")):
+        return "audio/amr"
+    if extension in {".aiff", ".aif"} and len(header) >= 12 and header[:4] == b"FORM":
+        if header[8:12] in {b"AIFF", b"AIFC"}:
+            return "audio/x-aiff"
+    if extension == ".flv" and header.startswith(b"FLV\x01"):
+        return "video/x-flv"
+    if extension in {".wmv", ".wma"} and header.startswith(
+        b"\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c"
+    ):
+        return "audio/x-ms-wma" if extension == ".wma" else "video/x-ms-wmv"
+    if extension in {".mkv", ".mka", ".webm"} and header.startswith(b"\x1a\x45\xdf\xa3"):
+        if extension == ".webm":
+            return "video/webm"
+        return "audio/x-matroska" if extension == ".mka" else "video/x-matroska"
+    if extension in {".ts", ".mts", ".m2ts"} and _is_mpeg_ts(header):
+        return "video/mp2t"
+    if extension in {".mpg", ".mpeg", ".vob"} and len(header) >= 4:
+        if header[:4] in {b"\x00\x00\x01\xba", b"\x00\x00\x01\xb3"}:
+            return "video/mpeg"
     if len(header) >= 12 and header[:4] == b"RIFF":
         if header[8:12] == b"WAVE" and extension == ".wav":
             return "audio/wav"
         if header[8:12] == b"AVI " and extension == ".avi":
             return "video/x-msvideo"
-    # Fallback check for ISO BMFF ftyp box (MP4 / M4A / MOV)
-    if len(header) >= 12 and header[4:8] == b"ftyp" and extension in {".mp4", ".m4a", ".mov"}:
+    if len(header) >= 12 and header[4:8] == b"ftyp" and extension in {".mp4", ".m4a", ".mov", ".m4v", ".3gp"}:
         brand = header[8:12]
         if brand == b"qt  " or extension == ".mov":
             return "video/quicktime"
         if extension == ".m4a" or brand.startswith(b"M4A"):
             return "audio/mp4"
+        if extension == ".m4v" or brand.startswith(b"M4V"):
+            return "video/x-m4v"
+        if extension == ".3gp" or brand.startswith(b"3gp"):
+            return "video/3gpp"
         return "video/mp4"
     return None
 
