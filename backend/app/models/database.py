@@ -84,6 +84,19 @@ def init_db() -> None:
                 ON analyses (user_id, final_status);
             CREATE INDEX IF NOT EXISTS idx_analyses_media
                 ON analyses (user_id, media_type);
+
+            CREATE TABLE IF NOT EXISTS audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                target_id TEXT,
+                summary TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_audit_logs_user_created
+                ON audit_logs (user_id, created_at DESC);
             """
         )
 
@@ -364,3 +377,38 @@ def get_dashboard_statistics(user_id: str) -> dict[str, Any]:
             for i in items[:8]
         ],
     }
+
+
+def log_audit_event(
+    *,
+    user_id: str,
+    action: str,
+    summary: str,
+    target_id: str | None = None,
+) -> None:
+    """Append an immutable chain-of-custody audit log entry."""
+    created_at = now_iso()
+    with _DB_LOCK, get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO audit_logs (user_id, action, target_id, summary, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, action, target_id, summary, created_at),
+        )
+
+
+def list_audit_logs(user_id: str, limit: int = 100) -> list[dict[str, Any]]:
+    """Return recent chain-of-custody audit events for the given investigator."""
+    with _DB_LOCK, get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, user_id, action, target_id, summary, created_at
+            FROM audit_logs
+            WHERE user_id = ?
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (user_id, max(1, min(limit, 500))),
+        ).fetchall()
+    return [dict(r) for r in rows]

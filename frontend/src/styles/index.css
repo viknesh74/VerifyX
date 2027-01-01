@@ -7,75 +7,220 @@
     color-scheme: dark;
   }
 
+  html.light {
+    color-scheme: light;
+  }
+
   body {
-    background-color: #080d19;
-    color: #f5f7ff;
-    font-family: 'Inter', 'Manrope', system-ui, -apple-system, sans-serif;
+    background-color: #0b0e11;
+    color: #f2f4f6;
+    font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  html.light body {
+    background-color: #f3f5f8;
+    color: #101820;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Space Grotesk', system-ui, sans-serif;
-    letter-spacing: -0.02em;
+    font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    letter-spacing: -0.015em;
   }
+}
+
+html[dir='rtl'] body,
+html[dir='rtl'] h1,
+html[dir='rtl'] h2,
+html[dir='rtl'] h3,
+html[dir='rtl'] h4,
+html[dir='rtl'] h5,
+html[dir='rtl'] h6 {
+  font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+/* CRITICAL: Never apply letter-spacing or monospace shaping to Arabic/Urdu cursive script */
+html[dir='rtl'],
+html[dir='rtl'] * {
+  letter-spacing: 0 !important;
+}
+
+html[dir='rtl'] .font-mono {
+  font-family: 'IBM Plex Sans Arabic', 'IBM Plex Mono', monospace !important;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .forensic-grid {
+  background-color: #0b0e11;
   background-image:
-    linear-gradient(to right, rgba(0, 229, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 229, 255, 0.045) 1px, transparent 1px);
-  background-size: 40px 40px;
+    linear-gradient(to right, rgba(200, 162, 82, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(200, 162, 82, 0.028) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+html.light .forensic-grid {
+  background-color: #f3f5f8;
+  background-image:
+    linear-gradient(to right, rgba(16, 24, 32, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 24, 32, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
 
 .forensic-panel {
-  background: linear-gradient(180deg, rgba(19, 30, 48, 0.92) 0%, rgba(16, 24, 39, 0.96) 100%);
-  border: 1px solid rgba(0, 229, 255, 0.14);
-  box-shadow: 0 16px 40px -16px rgba(2, 6, 18, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(12px);
+  background-color: #12171d;
+  border: 1px solid #232c36;
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.65);
+}
+
+html.light .forensic-panel {
+  background-color: #ffffff;
+  border: 1px solid #d5dde5;
+  box-shadow: 0 4px 16px -6px rgba(15, 23, 32, 0.08);
 }
 
 .forensic-panel-hover {
-  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .forensic-panel-hover:hover {
-  border-color: rgba(0, 229, 255, 0.34);
-  box-shadow: 0 18px 44px -14px rgba(0, 229, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  border-color: rgba(200, 162, 82, 0.45);
+  background-color: #151b22;
 }
 
-@keyframes scanBeam {
-  0% {
-    transform: translateY(-10%);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.95;
-  }
-  85% {
-    opacity: 0.95;
-  }
-  100% {
-    transform: translateY(1050%);
-    opacity: 0;
-  }
+html.light .forensic-panel-hover:hover {
+  border-color: rgba(0, 115, 75, 0.45);
+  background-color: #fafcfd;
+  box-shadow: 0 8px 22px -10px rgba(15, 23, 32, 0.14);
 }
 
-.animate-scan-beam {
-  animation: scanBeam 3.6s ease-in-out infinite;
+/* Official top heritage accent stripe (UAE / Dubai institutional restraint) */
+.dubai-accent-rule {
+  background: linear-gradient(90deg, #00734b 0%, #00734b 45%, #c8a252 50%, #00734b 55%, #00734b 100%);
 }
 
-/* Custom sleek scrollbar */
+/* =====================================================================
+   Official Government Daylight Mode (Light Theme) Surface Overrides
+   Maps institutional obsidian/slate utility classes cleanly to alabaster,
+   crisp white cards, deep ink, Dubai Emerald, and high-contrast Gold.
+   ===================================================================== */
+html.light .bg-\[\#0B0E11\],
+html.light .bg-\[\#0B0E11\]\/90,
+html.light .bg-\[\#0B0E11\]\/80 {
+  background-color: #f3f5f8 !important;
+}
+
+html.light .bg-\[\#080A0D\],
+html.light .bg-\[\#0C1014\] {
+  background-color: #e9edf2 !important;
+}
+
+html.light .bg-\[\#0F1419\],
+html.light .bg-\[\#0F1419\]\/95,
+html.light .bg-\[\#0F1419\]\/85 {
+  background-color: #fafbfd !important;
+}
+
+html.light .bg-\[\#12171D\],
+html.light .bg-\[\#12171D\]\/90 {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-\[\#161C23\] {
+  background-color: #eef2f6 !important;
+}
+
+html.light .border-\[\#232C36\],
+html.light .border-\[\#2A3440\],
+html.light .border-\[\#303C49\],
+html.light .border-\[\#17233B\],
+html.light .border-\[\#2B3540\] {
+  border-color: #d4dce4 !important;
+}
+
+html.light .text-\[\#F2F4F6\],
+html.light .text-white {
+  color: #101820 !important;
+}
+
+/* Preserve white text on solid dark/emerald/danger action buttons */
+html.light .bg-\[\#00734B\],
+html.light .bg-\[\#00734B\] *,
+html.light .bg-\[\#008A5B\],
+html.light .bg-\[\#D64545\] {
+  color: #ffffff !important;
+}
+
+html.light .text-\[\#9AA6B2\],
+html.light .text-\[\#C7D0DA\] {
+  color: #42505f !important;
+}
+
+html.light .text-\[\#6B7785\],
+html.light .text-\[\#526079\],
+html.light .text-\[\#5B6775\] {
+  color: #617080 !important;
+}
+
+/* High-contrast accessible gold & status text on white backgrounds */
+html.light .text-\[\#C8A252\],
+html.light .text-\[\#D9BC7A\],
+html.light .text-\[\#E0C17A\] {
+  color: #8c6a1f !important;
+}
+
+html.light .text-\[\#4CD4A0\] {
+  color: #0b6e49 !important;
+}
+
+html.light .text-\[\#F08080\],
+html.light .text-\[\#F08A8A\] {
+  color: #b52b2b !important;
+}
+
+html.light .text-\[\#91BBE0\] {
+  color: #2b5d8a !important;
+}
+
+html.light .hover\:bg-\[\#161C23\]:hover {
+  background-color: #e9eef3 !important;
+}
+
+html.light .hover\:text-\[\#F2F4F6\]:hover,
+html.light .hover\:text-white:hover {
+  color: #0f1720 !important;
+}
+
+html.light input,
+html.light select,
+html.light textarea {
+  background-color: #ffffff !important;
+  color: #101820 !important;
+  border-color: #c7d1dc !important;
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #f3f5f8;
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: #bcc6d1;
+}
+
+/* Subtle institutional scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #080d19;
+  background: #0b0e11;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1f2f4a;
-  border-radius: 9999px;
+  background: #2a3440;
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #00e5ff66;
+  background: #c8a25266;
 }

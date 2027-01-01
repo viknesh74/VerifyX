@@ -49,14 +49,14 @@ export function AudioAnalysisPage() {
   return (
     <div className="space-y-6">
       <div>
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#00E5FF]">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#C8A252]">
           <Mic className="h-3.5 w-3.5" />
           Audio Forensics Module
         </span>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F7FF] mt-1">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F2F4F6] mt-1">
           Synthetic Speech & Voice Clone Detection
         </h1>
-        <p className="text-sm text-[#8994A8] mt-1">
+        <p className="text-sm text-[#9AA6B2] mt-1">
           Analyses standard audio and VLC-compatible media formats (WAV, MP3, M4A, OPUS, OGG, FLAC, WMA, AAC, AMR, AIFF, MKA, and audio tracks inside MP4/MKV/AVI/MOV/FLV/WMV/TS containers) via FFmpeg demuxing, Librosa acoustic extraction, and Wav2Vec2.
         </p>
       </div>
@@ -81,23 +81,23 @@ export function AudioAnalysisPage() {
       {previewUrl && (
         <div className="forensic-panel rounded-2xl p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-mono text-xs uppercase text-[#8994A8]">Audio Playback Monitor</p>
+            <p className="font-mono text-xs uppercase text-[#9AA6B2]">Audio Playback Monitor</p>
             {isContainerFile && (
-              <span className="rounded-md border border-[#00E5FF]/30 bg-[#00E5FF]/10 px-2.5 py-0.5 font-mono text-[11px] text-[#00E5FF]">
+              <span className="rounded-md border border-[#C8A252]/30 bg-[#C8A252]/10 px-2.5 py-0.5 font-mono text-[11px] text-[#C8A252]">
                 Audio Track Extraction Mode
               </span>
             )}
           </div>
           {isContainerFile && (
-            <div className="rounded-lg border border-[#00E5FF]/25 bg-[#00E5FF]/8 px-3.5 py-2.5 text-xs text-[#BCEEFF] flex items-start gap-2">
-              <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#00E5FF]" />
+            <div className="rounded-lg border border-[#C8A252]/25 bg-[#C8A252]/8 px-3.5 py-2.5 text-xs text-[#BCEEFF] flex items-start gap-2">
+              <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#C8A252]" />
               <span>
                 VLC / media container detected: VerifyX will extract and analyse the audio track for synthetic speech. Visual frames are ignored here — use Video Detection if you need visual deepfake frame analysis.
               </span>
             </div>
           )}
           {previewUnsupported ? (
-            <div className="rounded-lg border border-[#FFB547]/30 bg-[#FFB547]/8 px-3.5 py-2.5 text-xs text-[#FFD58A]">
+            <div className="rounded-lg border border-[#D49B38]/30 bg-[#D49B38]/8 px-3.5 py-2.5 text-xs text-[#FFD58A]">
               Browser preview cannot decode this container/codec natively, but VerifyX server-side FFmpeg will still demux and analyse its audio track.
             </div>
           ) : (
@@ -112,7 +112,7 @@ export function AudioAnalysisPage() {
       )}
 
       {error && (
-        <div className="rounded-xl border border-[#FF4D67]/45 bg-[#FF4D67]/10 px-4 py-3 text-sm text-[#FF4D67] flex items-start gap-2.5">
+        <div className="rounded-xl border border-[#D64545]/45 bg-[#D64545]/10 px-4 py-3 text-sm text-[#D64545] flex items-start gap-2.5">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>

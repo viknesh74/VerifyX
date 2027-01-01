@@ -96,9 +96,9 @@ def _extract_frames_ffmpeg_fallback(video_path: Path, max_samples: int = 8) -> l
 
 def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]:
     """Sample frames across video timeline and score each frame for deepfake manipulation."""
-    samples, cap_meta = _extract_frames_opencv(file_path, max_samples=10)
+    samples, cap_meta = _extract_frames_opencv(file_path, max_samples=16)
     if not samples:
-        samples = _extract_frames_ffmpeg_fallback(file_path, max_samples=8)
+        samples = _extract_frames_ffmpeg_fallback(file_path, max_samples=12)
 
     if not samples:
         return {
@@ -167,12 +167,21 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
         }
 
     frame_results: list[dict[str, Any]] = []
+    min_short_edge = min(min(img.size) for _, _, img in samples)
     for idx, ts, img in samples:
         res = score_image_arrays(img, run_tiles=False)
         vit_s = res["vit_fake_prob"] if res["vit_fake_prob"] is not None else 0.0
         swin_s = res["swin_fake_prob"] if res["swin_fake_prob"] is not None else 0.0
         face_s = res["face_fake_prob"]
-        ai_frame = max(vit_s, swin_s * 0.85) if swin_s else vit_s
+        # Weighted ensemble across available scene models, preserving strong face-swap detections
+        if res["vit_loaded"] and res["swin_loaded"]:
+            ai_frame = 0.60 * vit_s + 0.40 * swin_s
+            if vit_s >= 0.55 and swin_s >= 0.55:
+                ai_frame = max(ai_frame, max(vit_s, swin_s))
+        elif res["vit_loaded"]:
+            ai_frame = vit_s
+        else:
+            ai_frame = swin_s
         combined = max(ai_frame, face_s) if face_s is not None else ai_frame
         is_susp = combined >= 0.58
         frame_results.append(
@@ -181,6 +190,7 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
                 "timestamp_sec": ts,
                 "faces_detected": res["faces_detected"],
                 "vit_score": round(vit_s, 4),
+                "swin_score": round(swin_s, 4),
                 "face_score": round(face_s, 4) if face_s is not None else None,
                 "combined_score": round(combined, 4),
                 "is_suspicious": is_susp,
@@ -191,7 +201,9 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
     suspicious_frames = [f for f in frame_results if f["is_suspicious"]]
     max_score = max(f["combined_score"] for f in frame_results)
     mean_score = float(np.mean([f["combined_score"] for f in frame_results]))
+    p90_score = float(np.percentile([f["combined_score"] for f in frame_results], 90))
     total_faces = sum(f["faces_detected"] for f in frame_results)
+    low_res_video = min_short_edge < 320
 
     models_active = []
     if vit_loaded:
@@ -201,7 +213,15 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
     if cnn_loaded:
         models_active.append(registry.face_cnn["model_id"])
 
-    is_suspicious_ai = len(suspicious_frames) >= 2 or max_score >= 0.72
+    # Require sustained multi-frame evidence or a high-confidence peak to reduce single-frame compression false positives
+    is_suspicious_ai = (
+        len(suspicious_frames) >= 2
+        or (len(suspicious_frames) == 1 and max_score >= 0.80)
+        or p90_score >= 0.65
+    )
+    is_inconclusive = (not is_suspicious_ai) and (
+        low_res_video or (not vit_loaded or not swin_loaded) or (0.42 <= max_score < 0.58)
+    )
     indicators: list[IndicatorItem] = []
 
     if is_suspicious_ai:
@@ -214,12 +234,32 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
                 title="Deepfake Indicators Across Sampled Video Frames",
                 detail=(
                     f"{len(suspicious_frames)} of {len(frame_results)} sampled frames exceeded synthetic threshold "
-                    f"(peak {max_score * 100:.1f}% at timestamps: {ts_list or 'single peak'})."
+                    f"(peak {max_score * 100:.1f}%, p90 {p90_score * 100:.1f}% at timestamps: {ts_list or 'peak frame'})."
                 ),
             )
         )
         prediction = "Suspicious Deepfake Frame Indicators"
-        confidence = round(max_score * 100.0, 2)
+        confidence = round(min(98.5, max(65.0, max(max_score, p90_score) * 98.5)), 2)
+    elif is_inconclusive:
+        reason_bits = []
+        if low_res_video:
+            reason_bits.append(f"low frame resolution (short edge {min_short_edge}px < 320px)")
+        if not vit_loaded or not swin_loaded:
+            reason_bits.append("partial scene detector coverage")
+        if 0.42 <= max_score < 0.58:
+            reason_bits.append(f"borderline peak frame score ({max_score * 100:.1f}%)")
+        reason_txt = "; ".join(reason_bits) or "ambiguous frame signals"
+        indicators.append(
+            IndicatorItem(
+                code="VIDEO_INCONCLUSIVE",
+                category="ai_detection",
+                severity="low",
+                title="Video Classification Marked INCONCLUSIVE",
+                detail=f"Cannot reliably classify video frames: {reason_txt}.",
+            )
+        )
+        prediction = "INCONCLUSIVE — Borderline or Degraded Video Frames"
+        confidence = None
     else:
         indicators.append(
             IndicatorItem(
@@ -229,12 +269,12 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
                 title="Sampled Frame Inspection Within Normal Range",
                 detail=(
                     f"Analyzed {len(frame_results)} uniformly sampled frames ({total_faces} face detections); "
-                    f"mean manipulation score {mean_score * 100:.1f}%."
+                    f"mean manipulation score {mean_score * 100:.1f}% (p90 {p90_score * 100:.1f}%)."
                 ),
             )
         )
         prediction = "No Frame Deepfake Indicators Flagged"
-        confidence = round((1.0 - mean_score) * 100.0, 2)
+        confidence = round(min(95.0, max(70.0, (1.0 - p90_score) * 95.0)), 2)
 
     duration_s = video_meta.get("duration_seconds")
     sampling_note = (
@@ -248,6 +288,17 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
         "prediction": prediction,
         "confidence_score": confidence,
         "is_suspicious_ai": is_suspicious_ai,
+        "is_inconclusive": is_inconclusive,
+        **(
+            {
+                "inconclusive_reason": (
+                    f"Automated video classification was INCONCLUSIVE due to borderline scores, "
+                    f"low frame resolution ({min_short_edge}px short edge), or partial detector coverage."
+                )
+            }
+            if is_inconclusive
+            else {}
+        ),
         "indicators": indicators,
         "details": {
             "frames_analyzed": len(frame_results),
@@ -255,6 +306,7 @@ def analyze_video(file_path: Path, video_meta: dict[str, Any]) -> dict[str, Any]
             "suspicious_timestamps": [f["timestamp_sec"] for f in suspicious_frames],
             "max_frame_score": round(max_score, 4),
             "mean_frame_score": round(mean_score, 4),
+            "p90_frame_score": round(p90_score, 4),
             "total_faces_detected": total_faces,
             "sampling_note": sampling_note,
             "frames": frame_results,

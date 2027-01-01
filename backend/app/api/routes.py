@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import APP_NAME, resolve_tesseract_cmd
 from app.detectors.model_registry import registry
@@ -17,6 +19,9 @@ from app.models.database import (
     get_analysis_by_id,
     get_dashboard_statistics,
     list_analyses,
+    list_audit_logs,
+    log_audit_event,
+    now_iso,
     update_analysis_report_path,
 )
 from app.schemas.analysis import (
@@ -295,13 +300,52 @@ def get_report(
         if not report_path or not report_path.is_file():
             report_path = generate_forensic_pdf_report(record, user)
             update_analysis_report_path(analysis_id, user["id"], str(report_path))
+        log_audit_event(
+            user_id=user["id"],
+            action="REPORT_EXPORTED_PDF",
+            target_id=analysis_id,
+            summary=f"Exported official PDF dossier for '{record['file_name']}'",
+        )
         return FileResponse(
             path=str(report_path),
             media_type="application/pdf",
             filename=f"VerifyX_Report_{analysis_id}.pdf",
         )
 
+    if format.lower() == "bundle":
+        public_payload = _to_public_record(record).model_dump()
+        canonical = json.dumps(public_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        bundle_sha256 = hashlib.sha256(canonical).hexdigest()
+        log_audit_event(
+            user_id=user["id"],
+            action="EVIDENCE_BUNDLE_EXPORTED",
+            target_id=analysis_id,
+            summary=f"Exported signed JSON evidence bundle for '{record['file_name']}'",
+        )
+        return JSONResponse(
+            content={
+                "schema_version": "1.0",
+                "authority": "Government of Dubai — VerifyX Digital Forensics",
+                "exported_at": now_iso(),
+                "exported_by": user.get("username"),
+                "bundle_sha256": bundle_sha256,
+                "record": public_payload,
+            },
+            headers={
+                "Content-Disposition": f'attachment; filename="VerifyX_Bundle_{analysis_id}.json"'
+            },
+        )
+
     return _to_public_record(record)
+
+
+@router.get("/audit-logs", tags=["Audit"])
+def get_audit_logs(
+    limit: int = Query(default=100, ge=1, le=500),
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    items = list_audit_logs(user["id"], limit=limit)
+    return {"total": len(items), "items": items}
 
 
 @router.delete("/analysis/{analysis_id}", tags=["History"])
@@ -317,4 +361,10 @@ def delete_analysis(
         )
     cleanup_file(deleted.get("stored_path"))
     cleanup_file(deleted.get("report_path"))
+    log_audit_event(
+        user_id=user["id"],
+        action="EVIDENCE_DELETED",
+        target_id=analysis_id,
+        summary=f"Permanently deleted evidence record '{deleted.get('file_name', analysis_id)}'",
+    )
     return {"deleted": True, "id": analysis_id}

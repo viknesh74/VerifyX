@@ -26,7 +26,7 @@ export function ReportDetailPage() {
       <div className="flex items-center justify-between">
         <Link
           to="/dashboard/history"
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#8994A8] hover:text-[#00E5FF] transition"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#9AA6B2] hover:text-[#C8A252] transition"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Analysis History
@@ -34,13 +34,13 @@ export function ReportDetailPage() {
       </div>
 
       {loading && (
-        <div className="forensic-panel rounded-2xl p-10 text-center text-xs text-[#8994A8]">
+        <div className="forensic-panel rounded-2xl p-10 text-center text-xs text-[#9AA6B2]">
           Loading forensic dossier {id}...
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl border border-[#FF4D67]/45 bg-[#FF4D67]/10 px-4 py-3 text-sm text-[#FF4D67] flex items-center gap-2.5">
+        <div className="rounded-xl border border-[#D64545]/45 bg-[#D64545]/10 px-4 py-3 text-sm text-[#D64545] flex items-center gap-2.5">
           <AlertCircle className="h-5 w-5 shrink-0" />
           <span>{error}</span>
         </div>

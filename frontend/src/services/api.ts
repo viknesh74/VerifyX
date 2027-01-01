@@ -169,4 +169,36 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(url);
   },
+
+  downloadEvidenceBundle: async (id: string): Promise<void> => {
+    const token = getStoredToken();
+    const res = await fetch(`${API_BASE}/api/report/${id}?format=bundle`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      throw new Error(`Evidence bundle export failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `VerifyX_Bundle_${id}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  getAuditLogs: (limit = 100) =>
+    request<{
+      total: number;
+      items: Array<{
+        id: number;
+        user_id: string;
+        action: string;
+        target_id: string | null;
+        summary: string;
+        created_at: string;
+      }>;
+    }>(`/api/audit-logs?limit=${limit}`),
 };

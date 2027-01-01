@@ -230,22 +230,53 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
     model = registry.audio_wav2vec["model"]
     fake_idx = registry.audio_wav2vec["fake_index"]
 
-    # Analyze sliding 6-second windows (hop 3s, capped at 8 windows for CPU latency)
+    # Peak-normalize quietly recorded audio so Wav2Vec2 receives consistent signal gain
+    peak_amp = float(np.max(np.abs(audio_16k)) or 0.0)
+    if peak_amp < 0.002:
+        return {
+            "inference_mode": "deterministic_forensics",
+            "model_used": "Librosa Energy Gate",
+            "prediction": "Near-Silent Audio Stream",
+            "confidence_score": None,
+            "is_suspicious_ai": False,
+            "is_inconclusive": True,
+            "inconclusive_reason": (
+                "Automated audio classification was INCONCLUSIVE because the audio track is near-silent "
+                "(insufficient vocal energy for Wav2Vec2 deepfake analysis)."
+            ),
+            "indicators": [
+                IndicatorItem(
+                    code="AUDIO_SILENT",
+                    category="structure",
+                    severity="low",
+                    title="Near-Silent Audio Track Detected",
+                    detail="Audio peak amplitude is below speech detection threshold; synthetic speech inference skipped.",
+                )
+            ],
+            "details": {**features, "segments": []},
+            "limitations": AUDIO_LIMITATIONS,
+        }
+    audio_norm = (audio_16k / peak_amp * 0.95).astype(np.float32)
+
+    # Analyze sliding 6-second windows (hop 2.5s, capped at 12 active windows) with RMS silence gating
     win_samples = 6 * 16000
-    hop_samples = 3 * 16000
+    hop_samples = int(2.5 * 16000)
     windows: list[tuple[float, float, np.ndarray]] = []
-    if len(audio_16k) <= win_samples:
-        windows.append((0.0, round(len(audio_16k) / 16000.0, 2), audio_16k))
+    if len(audio_norm) <= win_samples:
+        windows.append((0.0, round(len(audio_norm) / 16000.0, 2), audio_norm))
     else:
         pos = 0
-        while pos < len(audio_16k) and len(windows) < 8:
-            end = min(len(audio_16k), pos + win_samples)
-            seg = audio_16k[pos:end]
-            if len(seg) >= 8000:
+        while pos < len(audio_norm) and len(windows) < 12:
+            end = min(len(audio_norm), pos + win_samples)
+            seg = audio_norm[pos:end]
+            seg_rms = float(np.sqrt(np.mean(seg ** 2)))
+            if len(seg) >= 8000 and seg_rms >= 0.015:
                 windows.append((round(pos / 16000.0, 2), round(end / 16000.0, 2), seg))
-            if end == len(audio_16k):
+            if end == len(audio_norm):
                 break
             pos += hop_samples
+    if not windows:
+        windows.append((0.0, round(min(len(audio_norm), win_samples) / 16000.0, 2), audio_norm[:win_samples]))
 
     segments: list[dict[str, Any]] = []
     for start_s, end_s, seg in windows:
@@ -266,7 +297,9 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
 
     max_fake = max(s["fake_prob"] for s in segments)
     mean_fake = float(np.mean([s["fake_prob"] for s in segments]))
-    is_suspicious_ai = max_fake >= 0.60 or mean_fake >= 0.55
+    p90_fake = float(np.percentile([s["fake_prob"] for s in segments], 90))
+    is_suspicious_ai = max_fake >= 0.62 or mean_fake >= 0.55 or p90_fake >= 0.60
+    is_inconclusive = (not is_suspicious_ai) and (0.42 <= max_fake < 0.62)
 
     indicators: list[IndicatorItem] = []
     if extracted_from_container:
@@ -292,12 +325,27 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
                 title="Synthetic / Deepfake Speech Indicators Detected",
                 detail=(
                     f"Wav2Vec2 classifier flagged synthetic speech patterns (peak {max_fake * 100:.1f}%, "
-                    f"mean {mean_fake * 100:.1f}% across windows: {', '.join(susp_windows) or 'full clip'})."
+                    f"mean {mean_fake * 100:.1f}%, p90 {p90_fake * 100:.1f}% across active windows: {', '.join(susp_windows) or 'full clip'})."
                 ),
             )
         )
         prediction = "Synthetic / AI Speech Indicators"
-        confidence = round(max_fake * 100.0, 2)
+        confidence = round(min(98.5, max(65.0, max(max_fake, p90_fake) * 98.5)), 2)
+    elif is_inconclusive:
+        indicators.append(
+            IndicatorItem(
+                code="WAV2VEC2_BORDERLINE",
+                category="ai_detection",
+                severity="low",
+                title="Borderline Synthetic Speech Signal (INCONCLUSIVE)",
+                detail=(
+                    f"Wav2Vec2 returned an ambiguous peak synthetic score ({max_fake * 100:.1f}%, mean {mean_fake * 100:.1f}%). "
+                    "Background noise, compression, or mixed speech may require manual acoustic review."
+                ),
+            )
+        )
+        prediction = "INCONCLUSIVE — Borderline Speech Score"
+        confidence = None
     else:
         indicators.append(
             IndicatorItem(
@@ -307,12 +355,12 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
                 title="Synthetic Speech Classifier Within Natural Range",
                 detail=(
                     f"Wav2Vec2 scored mean authenticity {(1 - mean_fake) * 100:.1f}% "
-                    f"(peak synthetic probability: {max_fake * 100:.1f}%)."
+                    f"(peak synthetic probability: {max_fake * 100:.1f}% across {len(segments)} active window(s))."
                 ),
             )
         )
         prediction = "No Synthetic Speech Flagged"
-        confidence = round((1.0 - mean_fake) * 100.0, 2)
+        confidence = round(min(95.0, max(70.0, (1.0 - p90_fake) * 95.0)), 2)
 
     return {
         "inference_mode": "live_model",
@@ -320,11 +368,24 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
         "prediction": prediction,
         "confidence_score": confidence,
         "is_suspicious_ai": is_suspicious_ai,
+        "is_inconclusive": is_inconclusive,
+        **(
+            {
+                "inconclusive_reason": (
+                    f"Wav2Vec2 returned a borderline synthetic probability ({max_fake * 100:.1f}%); "
+                    "manual forensic listening review is recommended."
+                )
+            }
+            if is_inconclusive
+            else {}
+        ),
         "indicators": indicators,
         "details": {
             **features,
             "max_fake_prob": round(max_fake, 4),
             "mean_fake_prob": round(mean_fake, 4),
+            "p90_fake_prob": round(p90_fake, 4),
+            "active_windows": len(segments),
             "segments": segments,
         },
         "limitations": AUDIO_LIMITATIONS,

@@ -63,14 +63,14 @@ export function NewAnalysisPage() {
   return (
     <div className="space-y-6">
       <div>
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#00E5FF]">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#C8A252]">
           <Sparkles className="h-3.5 w-3.5" />
           Central AI Analysis Router
         </span>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F7FF] mt-1">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F2F4F6] mt-1">
           New Evidence Verification
         </h1>
-        <p className="text-sm text-[#8994A8] mt-1">
+        <p className="text-sm text-[#9AA6B2] mt-1">
           Automatically identifies file modality and routes evidence to the appropriate AI, forensic, and cryptographic verification engine.
         </p>
       </div>
@@ -93,15 +93,15 @@ export function NewAnalysisPage() {
               onClick={() => setDetectedType(m.key)}
               className={`rounded-xl border p-3.5 text-left transition ${
                 active
-                  ? 'border-[#00E5FF]/60 bg-[#00E5FF]/10 shadow-glow-sm'
-                  : 'border-[#202F4C] bg-[#101827] hover:border-[#00E5FF]/30'
+                  ? 'border-[#C8A252]/60 bg-[#C8A252]/10 shadow-panel-sm'
+                  : 'border-[#2A3440] bg-[#12171D] hover:border-[#C8A252]/30'
               }`}
             >
               <div className="flex items-center gap-2">
-                <Icon className={`h-4 w-4 ${active ? 'text-[#00E5FF]' : 'text-[#8994A8]'}`} />
-                <span className="text-xs font-semibold text-[#F5F7FF]">{m.label}</span>
+                <Icon className={`h-4 w-4 ${active ? 'text-[#C8A252]' : 'text-[#9AA6B2]'}`} />
+                <span className="text-xs font-semibold text-[#F2F4F6]">{m.label}</span>
               </div>
-              <p className="font-mono text-[10px] text-[#8994A8] mt-1">{m.desc}</p>
+              <p className="font-mono text-[10px] text-[#9AA6B2] mt-1">{m.desc}</p>
             </button>
           );
         })}
@@ -121,7 +121,7 @@ export function NewAnalysisPage() {
       />
 
       {error && (
-        <div className="rounded-xl border border-[#FF4D67]/45 bg-[#FF4D67]/10 px-4 py-3 text-sm text-[#FF4D67] flex items-start gap-2.5">
+        <div className="rounded-xl border border-[#D64545]/45 bg-[#D64545]/10 px-4 py-3 text-sm text-[#D64545] flex items-start gap-2.5">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>

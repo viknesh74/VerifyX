@@ -98,14 +98,28 @@ def verify_document(file_path: Path, doc_meta: dict[str, Any]) -> dict[str, Any]
     native_chunks: list[str] = []
     ocr_chunks: list[str] = []
     ocr_engine_used: str | None = None
+    embedded_image_count = 0
+    hidden_text_detected = False
 
     try:
         with fitz.open(str(file_path)) as doc:
-            pages_to_scan = min(doc.page_count, 4)
+            pages_to_scan = min(doc.page_count, 8)
             for idx in range(pages_to_scan):
                 page = doc.load_page(idx)
                 native_chunks.append(page.get_text("text").strip())
-                pix = page.get_pixmap(dpi=150, alpha=False)
+                embedded_image_count += len(page.get_images(full=False))
+                # Detect invisible / white-on-white or microscopic text overlays
+                try:
+                    tdict = page.get_text("dict")
+                    for block in tdict.get("blocks", []):
+                        for line in block.get("lines", []):
+                            for span in line.get("spans", []):
+                                text_val = (span.get("text") or "").strip()
+                                if text_val and float(span.get("size", 10.0)) < 1.5:
+                                    hidden_text_detected = True
+                except Exception:
+                    pass
+                pix = page.get_pixmap(dpi=180, alpha=False)
                 pil_page = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                 page_ocr, engine_name = _run_tesseract_ocr(pil_page)
                 if engine_name and ocr_engine_used is None:
@@ -120,6 +134,17 @@ def verify_document(file_path: Path, doc_meta: dict[str, Any]) -> dict[str, Any]
                 severity="high",
                 title="Malformed or Unreadable PDF Structure",
                 detail=f"PyMuPDF failed to parse document cleanly: {exc}",
+            )
+        )
+
+    if hidden_text_detected:
+        indicators.append(
+            IndicatorItem(
+                code="PDF_MICROSCOPIC_TEXT",
+                category="manipulation",
+                severity="medium",
+                title="Microscopic / Hidden Text Overlay Detected",
+                detail="Document contains text spans smaller than 1.5pt, a technique sometimes used to mask or spoof searchable text layers.",
             )
         )
 
@@ -178,6 +203,21 @@ def verify_document(file_path: Path, doc_meta: dict[str, Any]) -> dict[str, Any]
             )
         )
 
+    # Check metadata timestamp inconsistency (ModDate earlier than CreationDate)
+    created_raw = str(doc_meta.get("creation_date") or doc_meta.get("created") or "").strip()
+    mod_raw = str(doc_meta.get("mod_date") or doc_meta.get("modified") or "").strip()
+    if created_raw and mod_raw and len(created_raw) >= 10 and len(mod_raw) >= 10:
+        if mod_raw[:16] < created_raw[:16]:
+            indicators.append(
+                IndicatorItem(
+                    code="PDF_DATE_ANOMALY",
+                    category="metadata",
+                    severity="low",
+                    title="Metadata Timestamp Inconsistency",
+                    detail=f"Modification timestamp ({mod_raw[:16]}) precedes creation timestamp ({created_raw[:16]}).",
+                )
+            )
+
     has_structural_warning = any(i.severity in {"high", "medium"} for i in indicators)
     return {
         "inference_mode": "deterministic_forensics",
@@ -199,6 +239,8 @@ def verify_document(file_path: Path, doc_meta: dict[str, Any]) -> dict[str, Any]
             "ocr_text_excerpt": ocr_text[:2000],
             "text_ocr_similarity": similarity,
             "revision_eof_count": rev_count,
+            "embedded_image_count": embedded_image_count,
+            "hidden_text_detected": hidden_text_detected,
         },
         "limitations": DOCUMENT_LIMITATIONS,
     }

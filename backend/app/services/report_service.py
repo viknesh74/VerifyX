@@ -13,18 +13,18 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from app.config import REPORT_DIR
 
-_DARK_NAVY = colors.HexColor("#080D19")
-_PANEL_BLUE = colors.HexColor("#131E30")
-_CYAN = colors.HexColor("#0094B8")
-_ROYAL = colors.HexColor("#3867FF")
+_DARK_NAVY = colors.HexColor("#0B0E11")
+_PANEL_BLUE = colors.HexColor("#161C23")
+_CYAN = colors.HexColor("#00734B")
+_ROYAL = colors.HexColor("#C8A252")
 _SLATE = colors.HexColor("#334155")
 _BORDER = colors.HexColor("#CBD5E1")
 _LIGHT_BG = colors.HexColor("#F8FAFC")
 
 _STATUS_COLOR = {
-    "VERIFIED": colors.HexColor("#0E9F6E"),
-    "SUSPICIOUS": colors.HexColor("#E02424"),
-    "UNABLE TO VERIFY": colors.HexColor("#C27803"),
+    "VERIFIED": colors.HexColor("#00734B"),
+    "SUSPICIOUS": colors.HexColor("#C83535"),
+    "UNABLE TO VERIFY": colors.HexColor("#B88326"),
 }
 
 
@@ -58,7 +58,7 @@ def generate_forensic_pdf_report(record: dict[str, Any], investigator: dict[str,
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=9,
-        textColor=colors.HexColor("#BAE6FD"),
+        textColor=colors.HexColor("#D9BC7A"),
     )
     section_style = ParagraphStyle(
         "VXSection",

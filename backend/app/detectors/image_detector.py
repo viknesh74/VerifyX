@@ -45,7 +45,7 @@ def _encode_jpeg_b64(pil_img: Image.Image, max_dim: int = 560) -> str:
 
 
 def _build_aspect_tiles(pil_rgb: Image.Image) -> list[tuple[str, Image.Image]]:
-    """Build full-image view plus aspect-preserving square tiles for tall or wide images."""
+    """Build full-image view, aspect-preserving square tiles, and high-res center crop."""
     w, h = pil_rgb.size
     tiles: list[tuple[str, Image.Image]] = [("full", pil_rgb)]
     if h > w * 1.25:
@@ -56,6 +56,11 @@ def _build_aspect_tiles(pil_rgb: Image.Image) -> list[tuple[str, Image.Image]]:
         tiles.append(("left_square", pil_rgb.crop((0, 0, h, h))))
         tiles.append(("center_square", pil_rgb.crop(((w - h) // 2, 0, (w + h) // 2, h))))
         tiles.append(("right_square", pil_rgb.crop((w - h, 0, w, h))))
+    elif min(w, h) >= 640:
+        # 75% center crop detects subtle localized AI editing/inpainting diluted by downscaling
+        cw, ch = int(w * 0.75), int(h * 0.75)
+        ox, oy = (w - cw) // 2, (h - ch) // 2
+        tiles.append(("center_75", pil_rgb.crop((ox, oy, ox + cw, oy + ch))))
     return tiles
 
 
@@ -126,8 +131,14 @@ def score_image_arrays(pil_rgb: Image.Image, run_tiles: bool = True) -> dict[str
             with torch.no_grad():
                 for tname, timg in tiles:
                     inputs = processor(images=timg, return_tensors="pt")
-                    logits = model(**inputs).logits
-                    vit_tile_scores[tname] = round(float(torch.sigmoid(logits).squeeze().item()), 4)
+                    prob = float(torch.sigmoid(model(**inputs).logits).squeeze().item())
+                    # Horizontal-flip TTA on full frame stabilizes ViT logits against orientation bias
+                    if tname == "full":
+                        flipped = ImageOps.mirror(timg)
+                        f_inputs = processor(images=flipped, return_tensors="pt")
+                        f_prob = float(torch.sigmoid(model(**f_inputs).logits).squeeze().item())
+                        prob = 0.5 * (prob + f_prob)
+                    vit_tile_scores[tname] = round(prob, 4)
         except Exception as exc:
             logger.exception("CommunityForensics ViT inference error")
             model_errors["image_vit"] = str(exc)
@@ -144,7 +155,15 @@ def score_image_arrays(pil_rgb: Image.Image, run_tiles: bool = True) -> dict[str
                     inputs = processor(images=timg, return_tensors="pt")
                     logits = model(**inputs).logits[0]
                     probs = torch.softmax(logits, dim=-1).tolist()
-                    swin_tile_scores[tname] = round(float(probs[ai_idx]), 4)
+                    prob = float(probs[ai_idx])
+                    # Horizontal-flip TTA on full frame stabilizes Swin probability estimates
+                    if tname == "full":
+                        flipped = ImageOps.mirror(timg)
+                        f_inputs = processor(images=flipped, return_tensors="pt")
+                        f_logits = model(**f_inputs).logits[0]
+                        f_probs = torch.softmax(f_logits, dim=-1).tolist()
+                        prob = 0.5 * (prob + float(f_probs[ai_idx]))
+                    swin_tile_scores[tname] = round(prob, 4)
         except Exception as exc:
             logger.exception("SMOGY Swin inference error")
             model_errors["image_swin"] = str(exc)
@@ -173,9 +192,11 @@ def score_image_arrays(pil_rgb: Image.Image, run_tiles: bool = True) -> dict[str
                     crop = pil_rgb.crop(
                         (max(0, x1 - pad_x), max(0, y1 - pad_y), min(img_w, x2 + pad_x), min(img_h, y2 + pad_y))
                     )
-                    tensor = transform(crop).unsqueeze(0)
+                    crop_flip = ImageOps.mirror(crop)
+                    batch = torch.stack([transform(crop), transform(crop_flip)], dim=0)
                     with torch.no_grad():
-                        probs = torch.softmax(cnn_model(tensor), dim=1)[0].tolist()
+                        probs_batch = torch.softmax(cnn_model(batch), dim=1)
+                        probs = probs_batch.mean(dim=0).tolist()
                         real_p, fake_p = float(probs[0]), float(probs[1])
                     face_scores.append(
                         {
@@ -229,12 +250,35 @@ def _compute_ela_and_spectral(pil_rgb: Image.Image) -> dict[str, Any]:
     ela_max = float(np.max(diff_arr))
     ela_std = float(np.std(diff_arr))
 
+    # Localized splicing heuristic: compare ELA intensity across 8x8 spatial blocks
+    diff_gray = np.mean(diff_arr, axis=2)
+    dh, dw = diff_gray.shape
+    bh, bw = max(1, dh // 8), max(1, dw // 8)
+    block_means = [
+        float(np.mean(diff_gray[r * bh : (r + 1) * bh, c * bw : (c + 1) * bw]))
+        for r in range(min(8, dh // bh))
+        for c in range(min(8, dw // bw))
+    ]
+    ela_block_ratio = (
+        float(np.max(block_means) / (np.median(block_means) + 0.5)) if block_means else 1.0
+    )
+
     scale = 255.0 / max(ela_max, 12.0)
     ela_vis = ImageEnhance.Brightness(diff).enhance(min(max(scale, 6.0), 28.0))
     ela_heatmap_b64 = _encode_jpeg_b64(ela_vis, max_dim=520)
 
     gray = cv2.cvtColor(np.array(pil_rgb), cv2.COLOR_RGB2GRAY)
     laplacian_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+    # Quadrant noise variance ratio detects localized smoothing/inpainting
+    gh, gw = gray.shape
+    q_vars = [
+        float(cv2.Laplacian(gray[: gh // 2, : gw // 2], cv2.CV_64F).var()),
+        float(cv2.Laplacian(gray[: gh // 2, gw // 2 :], cv2.CV_64F).var()),
+        float(cv2.Laplacian(gray[gh // 2 :, : gw // 2], cv2.CV_64F).var()),
+        float(cv2.Laplacian(gray[gh // 2 :, gw // 2 :], cv2.CV_64F).var()),
+    ]
+    noise_consistency_ratio = float(max(q_vars) / (min(q_vars) + 1.0)) if min(q_vars) >= 0 else 1.0
 
     resized_gray = cv2.resize(gray, (256, 256)).astype(np.float32)
     fft = np.fft.fftshift(np.fft.fft2(resized_gray))
@@ -250,6 +294,8 @@ def _compute_ela_and_spectral(pil_rgb: Image.Image) -> dict[str, Any]:
         "ela_mean": round(ela_mean, 3),
         "ela_max": round(ela_max, 2),
         "ela_std": round(ela_std, 3),
+        "ela_block_anomaly_ratio": round(ela_block_ratio, 2),
+        "noise_consistency_ratio": round(noise_consistency_ratio, 2),
         "laplacian_variance": round(laplacian_var, 2),
         "high_freq_energy_ratio": round(high_freq_ratio, 4),
         "ela_heatmap_b64": ela_heatmap_b64,
@@ -766,7 +812,7 @@ def analyze_image(file_path: Path) -> dict[str, Any]:
             )
         )
 
-    if forensics["ela_std"] > 14.5:
+    if forensics["ela_std"] > 14.5 or forensics.get("ela_block_anomaly_ratio", 1.0) >= 4.5:
         indicators.append(
             IndicatorItem(
                 code="ELA_LOCAL_VARIANCE",
@@ -774,8 +820,9 @@ def analyze_image(file_path: Path) -> dict[str, Any]:
                 severity="low",
                 title="Elevated Error Level Analysis (ELA) Variance",
                 detail=(
-                    f"Recompression residual standard deviation ({forensics['ela_std']}) indicates uneven "
-                    "compression blocks across regions (inspect ELA heatmap visually)."
+                    f"Recompression residual std ({forensics['ela_std']}) and 8x8 block peak-to-median ratio "
+                    f"({forensics.get('ela_block_anomaly_ratio', 1.0)}x) indicate uneven compression regions "
+                    "(inspect ELA heatmap visually)."
                 ),
             )
         )

@@ -30,23 +30,23 @@ export function ImageStatusBadge({
   const iconCls = size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4';
   const styles: Record<ImageDetectionStatus, { wrap: string; icon: JSX.Element }> = {
     'AUTHENTIC LIKELY': {
-      wrap: 'border-[#23D5A0]/45 bg-[#23D5A0]/12 text-[#23D5A0]',
+      wrap: 'border-[#16A36E]/45 bg-[#00734B]/18 text-[#4CD4A0]',
       icon: <ShieldCheck className={iconCls} />,
     },
     'AI GENERATED': {
-      wrap: 'border-[#FF4D67]/50 bg-[#FF4D67]/14 text-[#FF4D67]',
+      wrap: 'border-[#D64545]/50 bg-[#D64545]/15 text-[#F08080]',
       icon: <Cpu className={iconCls} />,
     },
     'DEEPFAKE DETECTED': {
-      wrap: 'border-[#FF4D67]/55 bg-[#FF4D67]/16 text-[#FF4D67]',
+      wrap: 'border-[#D64545]/55 bg-[#D64545]/18 text-[#F08080]',
       icon: <ShieldAlert className={iconCls} />,
     },
     INCONCLUSIVE: {
-      wrap: 'border-[#FFB547]/45 bg-[#FFB547]/12 text-[#FFB547]',
+      wrap: 'border-[#C8A252]/45 bg-[#C8A252]/12 text-[#E0C17A]',
       icon: <HelpCircle className={iconCls} />,
     },
     'ANALYSIS FAILED': {
-      wrap: 'border-[#FF4D67]/45 bg-[#FF4D67]/12 text-[#FF8A9B]',
+      wrap: 'border-[#D64545]/45 bg-[#D64545]/12 text-[#F08A8A]',
       icon: <AlertCircle className={iconCls} />,
     },
   };
@@ -55,14 +55,14 @@ export function ImageStatusBadge({
     size === 'sm'
       ? 'px-2.5 py-0.5 text-[11px]'
       : size === 'lg'
-      ? 'px-4 py-1.5 text-sm'
-      : 'px-3 py-1 text-xs';
+      ? 'px-4 py-1.5 text-xs'
+      : 'px-3 py-1 text-[11px]';
 
   const cfg = styles[status] || styles.INCONCLUSIVE;
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-semibold tracking-wide ${sizeClass} ${cfg.wrap}`}
+      className={`inline-flex items-center gap-1.5 rounded border font-mono font-semibold uppercase tracking-wider ${sizeClass} ${cfg.wrap}`}
     >
       {cfg.icon}
       <span>{status}</span>
@@ -73,15 +73,15 @@ export function ImageStatusBadge({
 export function StatusBadge({ status, size = 'md' }: { status: FinalStatus; size?: 'sm' | 'md' | 'lg' }) {
   const styles: Record<FinalStatus, { wrap: string; icon: JSX.Element }> = {
     VERIFIED: {
-      wrap: 'border-[#23D5A0]/40 bg-[#23D5A0]/10 text-[#23D5A0]',
+      wrap: 'border-[#16A36E]/45 bg-[#00734B]/18 text-[#4CD4A0]',
       icon: <CheckCircle2 className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} />,
     },
     SUSPICIOUS: {
-      wrap: 'border-[#FF4D67]/45 bg-[#FF4D67]/12 text-[#FF4D67]',
+      wrap: 'border-[#D64545]/50 bg-[#D64545]/15 text-[#F08080]',
       icon: <ShieldAlert className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} />,
     },
     'UNABLE TO VERIFY': {
-      wrap: 'border-[#FFB547]/45 bg-[#FFB547]/12 text-[#FFB547]',
+      wrap: 'border-[#C8A252]/45 bg-[#C8A252]/12 text-[#E0C17A]',
       icon: <HelpCircle className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} />,
     },
   };
@@ -90,14 +90,14 @@ export function StatusBadge({ status, size = 'md' }: { status: FinalStatus; size
     size === 'sm'
       ? 'px-2.5 py-0.5 text-[11px]'
       : size === 'lg'
-      ? 'px-4 py-1.5 text-sm'
-      : 'px-3 py-1 text-xs';
+      ? 'px-4 py-1.5 text-xs'
+      : 'px-3 py-1 text-[11px]';
 
   const cfg = styles[status] || styles['UNABLE TO VERIFY'];
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-semibold tracking-wide ${sizeClass} ${cfg.wrap}`}
+      className={`inline-flex items-center gap-1.5 rounded border font-mono font-semibold uppercase tracking-wider ${sizeClass} ${cfg.wrap}`}
     >
       {cfg.icon}
       <span>{status}</span>
@@ -107,10 +107,10 @@ export function StatusBadge({ status, size = 'md' }: { status: FinalStatus; size
 
 export function SeverityBadge({ severity }: { severity: 'info' | 'low' | 'medium' | 'high' }) {
   const map = {
-    high: 'border-[#FF4D67]/40 bg-[#FF4D67]/15 text-[#FF4D67]',
-    medium: 'border-[#FFB547]/40 bg-[#FFB547]/15 text-[#FFB547]',
-    low: 'border-[#3867FF]/40 bg-[#3867FF]/15 text-[#93B4FF]',
-    info: 'border-[#00E5FF]/35 bg-[#00E5FF]/10 text-[#00E5FF]',
+    high: 'border-[#D64545]/45 bg-[#D64545]/15 text-[#F08080]',
+    medium: 'border-[#D49B38]/45 bg-[#D49B38]/12 text-[#E6BC6E]',
+    low: 'border-[#5B8DB8]/40 bg-[#5B8DB8]/12 text-[#91BBE0]',
+    info: 'border-[#00734B]/45 bg-[#00734B]/16 text-[#4CD4A0]',
   };
   return (
     <span

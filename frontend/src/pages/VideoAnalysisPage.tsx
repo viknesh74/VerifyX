@@ -50,14 +50,14 @@ export function VideoAnalysisPage() {
   return (
     <div className="space-y-6">
       <div>
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#00E5FF]">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#C8A252]">
           <Film className="h-3.5 w-3.5" />
           Video Deepfake Module
         </span>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F7FF] mt-1">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F2F4F6] mt-1">
           Video Frame Extraction & Deepfake Timeline Analysis
         </h1>
-        <p className="text-sm text-[#8994A8] mt-1">
+        <p className="text-sm text-[#9AA6B2] mt-1">
           Extracts evenly sampled frames across VLC-compatible containers (MP4, MKV, MOV, AVI, WEBM, FLV, WMV, TS, MPG, 3GP, M4V) via OpenCV/FFmpeg, detects faces with ResNet-10 SSD, and scores per-frame manipulation.
         </p>
       </div>
@@ -81,11 +81,11 @@ export function VideoAnalysisPage() {
 
       {previewUrl && (
         <div className="forensic-panel rounded-2xl p-5 space-y-3">
-          <p className="font-mono text-xs uppercase text-[#8994A8]">
+          <p className="font-mono text-xs uppercase text-[#9AA6B2]">
             Evidence Video Player (click any timeline frame below to seek)
           </p>
           {previewUnsupported ? (
-            <div className="rounded-xl border border-[#FFB547]/30 bg-[#FFB547]/8 px-4 py-3 text-xs text-[#FFD58A]">
+            <div className="rounded-xl border border-[#D49B38]/30 bg-[#D49B38]/8 px-4 py-3 text-xs text-[#FFD58A]">
               Browser video preview does not natively decode this VLC container/codec, but VerifyX server-side OpenCV and FFmpeg extraction will still analyse its frames cleanly.
             </div>
           ) : (
@@ -94,14 +94,14 @@ export function VideoAnalysisPage() {
               src={previewUrl}
               controls
               onError={() => setPreviewUnsupported(true)}
-              className="w-full max-h-96 rounded-xl bg-black border border-[#22314F]"
+              className="w-full max-h-96 rounded-xl bg-black border border-[#303C49]"
             />
           )}
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl border border-[#FF4D67]/45 bg-[#FF4D67]/10 px-4 py-3 text-sm text-[#FF4D67] flex items-start gap-2.5">
+        <div className="rounded-xl border border-[#D64545]/45 bg-[#D64545]/10 px-4 py-3 text-sm text-[#D64545] flex items-start gap-2.5">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>

@@ -42,14 +42,14 @@ export function DocumentAnalysisPage() {
   return (
     <div className="space-y-6">
       <div>
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#00E5FF]">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#C8A252]">
           <FileText className="h-3.5 w-3.5" />
           Document Authenticity Module
         </span>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F7FF] mt-1">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F2F4F6] mt-1">
           Document Structure, OCR & Signature Verification
         </h1>
-        <p className="text-sm text-[#8994A8] mt-1">
+        <p className="text-sm text-[#9AA6B2] mt-1">
           Inspects PDF metadata, revision count, embedded JavaScript, Tesseract OCR vs native text consistency, PKCS#7 digital signatures, C2PA credentials, and SHA-256 integrity.
         </p>
       </div>
@@ -73,15 +73,15 @@ export function DocumentAnalysisPage() {
 
       {previewUrl && !isPdf && !result && (
         <div className="forensic-panel rounded-2xl p-5 space-y-3">
-          <p className="font-mono text-xs uppercase text-[#8994A8]">Document Image Preview</p>
-          <div className="rounded-xl bg-[#050811] border border-[#22314F] p-3 flex justify-center max-h-96 overflow-hidden">
+          <p className="font-mono text-xs uppercase text-[#9AA6B2]">Document Image Preview</p>
+          <div className="rounded-xl bg-[#050811] border border-[#303C49] p-3 flex justify-center max-h-96 overflow-hidden">
             <img src={previewUrl} alt="Document preview" className="max-h-88 object-contain rounded" />
           </div>
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl border border-[#FF4D67]/45 bg-[#FF4D67]/10 px-4 py-3 text-sm text-[#FF4D67] flex items-start gap-2.5">
+        <div className="rounded-xl border border-[#D64545]/45 bg-[#D64545]/10 px-4 py-3 text-sm text-[#D64545] flex items-start gap-2.5">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>

@@ -4,34 +4,42 @@ export default {
   theme: {
     extend: {
       colors: {
-        void: '#080D19',
-        surface: '#101827',
-        card: '#131E30',
-        cyan: {
-          electric: '#00E5FF',
+        obsidian: '#0B0E11',
+        surface: '#12171D',
+        card: '#161C23',
+        border: {
+          subtle: '#232C36',
+          strong: '#303C49',
         },
-        royal: {
-          blue: '#3867FF',
+        emerald: {
+          dubai: '#00734B',
+          bright: '#109868',
+        },
+        gold: {
+          dubai: '#C8A252',
+          light: '#D9BC7A',
         },
         ink: {
-          primary: '#F5F7FF',
-          secondary: '#8994A8',
+          primary: '#F2F4F6',
+          secondary: '#9AA6B2',
+          muted: '#6B7785',
         },
         status: {
-          success: '#23D5A0',
-          warning: '#FFB547',
-          danger: '#FF4D67',
+          success: '#16A36E',
+          warning: '#D49B38',
+          danger: '#D64545',
+          info: '#5B8DB8',
         },
       },
       fontFamily: {
-        display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
-        sans: ['Inter', 'Manrope', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        display: ['"IBM Plex Sans"', '"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'],
+        sans: ['"IBM Plex Sans"', '"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'],
+        arabic: ['"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       boxShadow: {
-        glow: '0 0 24px rgba(0, 229, 255, 0.14)',
-        'glow-sm': '0 0 12px rgba(0, 229, 255, 0.12)',
-        'panel': '0 16px 40px -12px rgba(3, 7, 18, 0.72)',
+        panel: '0 10px 28px -12px rgba(0, 0, 0, 0.65)',
+        'panel-sm': '0 4px 12px -4px rgba(0, 0, 0, 0.45)',
       },
     },
   },
