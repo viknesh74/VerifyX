@@ -365,7 +365,9 @@ def run_suite() -> None:
             created_ids_user_a.append(d_img1["id"])
             assert d_img1["sha256_hash"] == photo_sha
             assert d_img1["inference_mode"] == "live_model"
-            print(f"   Photo without ref hash: status={d_img1['final_status']}, pred={d_img1['model_prediction']} ({d_img1['confidence_score']}%)")
+            assert d_img1["details"]["detection_status"] == "AUTHENTIC LIKELY", d_img1["details"]
+            assert len(d_img1["details"].get("model_breakdown", [])) == 3
+            print(f"   Photo without ref hash: det={d_img1['details']['detection_status']}, prov={d_img1['final_status']}, pred={d_img1['model_prediction']} ({d_img1['confidence_score']}%)")
 
             with photo_path.open("rb") as fp:
                 r_img_ref = client.post(
@@ -393,14 +395,44 @@ def run_suite() -> None:
             assert d_img_mis["hash_match_status"] == "mismatch"
             assert d_img_mis["final_status"] == "SUSPICIOUS"
 
-            print("4. Testing Synthetic Image...")
+            print("4. Testing Synthetic Image, Deepfake Face, Low-Res & Corrupt JPEG Classification...")
             with ai_test_img.open("rb") as fp:
                 r_ai = client.post("/api/analyze/image", headers=hdr_a, files={"file": ("synthetic_grid.png", fp, "image/png")})
             assert r_ai.status_code == 200, r_ai.text
             d_ai = r_ai.json()
             created_ids_user_a.append(d_ai["id"])
             assert "ela_heatmap_b64" in d_ai["details"]
-            print(f"   Synthetic image: status={d_ai['final_status']}, pred={d_ai['model_prediction']} ({d_ai['confidence_score']}%)")
+            assert d_ai["details"]["detection_status"] == "AI GENERATED", d_ai["details"]
+            assert len(d_ai["details"].get("model_breakdown", [])) == 3, d_ai["details"]
+            assert d_ai["details"].get("model_agreement", {}).get("label"), d_ai["details"]
+            print(f"   Synthetic image: status={d_ai['details']['detection_status']}, pred={d_ai['model_prediction']} ({d_ai['confidence_score']}%)")
+
+            # Low-res thumbnail check -> INCONCLUSIVE with clear low_resolution_flag explanation
+            low_res_img = tmpdir / "low_res_thumb.png"
+            Image.fromarray(arr).resize((160, 160)).save(low_res_img, format="PNG")
+            with low_res_img.open("rb") as fp:
+                r_low = client.post("/api/analyze/image", headers=hdr_a, files={"file": ("low_res_thumb.png", fp, "image/png")})
+            assert r_low.status_code == 200, r_low.text
+            d_low = r_low.json()
+            created_ids_user_a.append(d_low["id"])
+            assert d_low["details"]["low_resolution_flag"] is True, d_low["details"]
+            assert d_low["details"]["low_resolution_explanation"], d_low["details"]
+            assert d_low["details"]["detection_status"] in {"INCONCLUSIVE", "AI GENERATED"}
+            print(f"   Low-res thumbnail: status={d_low['details']['detection_status']}, pred={d_low['model_prediction']}")
+
+            # Corrupt JPEG bytes -> ANALYSIS FAILED (never AUTHENTIC LIKELY)
+            r_corrupt = client.post(
+                "/api/analyze/image",
+                headers=hdr_a,
+                files={"file": ("corrupt_camera.jpg", io.BytesIO(b"\xff\xd8\xff\xe0\x00\x10JFIF_TRUNCATED_CORRUPT"), "image/jpeg")},
+            )
+            assert r_corrupt.status_code == 200, r_corrupt.text
+            d_corrupt = r_corrupt.json()
+            created_ids_user_a.append(d_corrupt["id"])
+            assert d_corrupt["details"]["detection_status"] == "ANALYSIS FAILED", d_corrupt["details"]
+            assert d_corrupt["final_status"] == "UNABLE TO VERIFY"
+            assert d_corrupt["confidence_score"] is None
+            print(f"   Corrupt JPEG: status={d_corrupt['details']['detection_status']}, prov={d_corrupt['final_status']}")
 
             print("5. Testing Video Frame Extraction & Timeline (MP4 + VLC containers: MKV, FLV, WMV, TS, MPG)...")
             video_cases = [("MP4", sample_mp4, "video/mp4")] + [

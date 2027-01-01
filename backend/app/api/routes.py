@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,7 @@ from app.services.report_service import generate_forensic_pdf_report
 from app.utils.file_security import cleanup_file, validate_and_store_upload
 
 router = APIRouter(prefix="/api")
+logger = logging.getLogger("verifyx.api")
 
 
 def _to_public_record(record: dict[str, Any]) -> AnalysisPublicRecord:
@@ -132,6 +134,7 @@ async def analyze_image_endpoint(
         raise
     except Exception as exc:
         cleanup_file(validated.stored_path)
+        logger.exception("Image analysis failed unexpectedly for file=%s", validated.display_name)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Image analysis engine error: {exc}",
@@ -161,6 +164,7 @@ async def analyze_video_endpoint(
         raise
     except Exception as exc:
         cleanup_file(validated.stored_path)
+        logger.exception("Video analysis failed unexpectedly for file=%s", validated.display_name)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Video analysis engine error: {exc}",
@@ -190,6 +194,7 @@ async def analyze_audio_endpoint(
         raise
     except Exception as exc:
         cleanup_file(validated.stored_path)
+        logger.exception("Audio analysis failed unexpectedly for file=%s", validated.display_name)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Audio analysis engine error: {exc}",

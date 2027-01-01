@@ -188,7 +188,11 @@ def compute_authenticity_assessment(
         )
     else:
         final_status = "UNABLE TO VERIFY"
-        if inference_mode == "demo_mode":
+        if inference_mode == "analysis_failed":
+            status_reason = ai_result.get("inconclusive_reason") or (
+                f"Automated {media_type} AI detection failed; per forensic policy this file is never marked authentic without working verification."
+            )
+        elif inference_mode == "demo_mode":
             status_reason = (
                 "Automated AI weights were unavailable (demo fallback) and no cryptographic provenance "
                 "(trusted reference hash, valid C2PA manifest, or intact PDF signature) was present."
@@ -199,10 +203,15 @@ def compute_authenticity_assessment(
                 "or conflicting detector outputs, and no cryptographic provenance (C2PA, digital signature, or reference SHA-256) was present."
             )
         else:
+            det_status = (ai_result.get("details") or {}).get("detection_status")
+            prefix = (
+                f"AI classification: {det_status} ({ai_conf:.1f}% calibrated confidence)."
+                if det_status and ai_conf is not None
+                else f"Automated {media_type} analysis did not flag synthetic manipulation."
+            )
             status_reason = (
-                f"Automated {media_type} analysis did not flag synthetic manipulation, but no cryptographic "
-                "provenance (C2PA credentials, embedded digital signature, or trusted reference SHA-256) "
-                "exists to independently verify origin. Absence of metadata or signatures does not mean the file is fake."
+                f"{prefix} No cryptographic provenance (C2PA credentials, embedded digital signature, or trusted reference SHA-256) "
+                "was present to independently prove origin. Absence of provenance signatures does not mean the file is fake."
             )
 
     explanation_parts = [

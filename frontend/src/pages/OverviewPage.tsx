@@ -22,7 +22,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { StatusBadge } from '../components/StatusBadge';
+import { ImageStatusBadge, normalizeImageDetectionStatus, StatusBadge } from '../components/StatusBadge';
 import { api } from '../services/api';
 import type { DashboardStatistics } from '../types';
 
@@ -290,7 +290,14 @@ export function OverviewPage() {
                       {item.media_type}
                     </td>
                     <td className="py-3 pr-4">
-                      <StatusBadge status={item.final_status} size="sm" />
+                      {item.media_type === 'image' && normalizeImageDetectionStatus(item.detection_status) ? (
+                        <ImageStatusBadge
+                          status={normalizeImageDetectionStatus(item.detection_status)!}
+                          size="sm"
+                        />
+                      ) : (
+                        <StatusBadge status={item.final_status} size="sm" />
+                      )}
                     </td>
                     <td className="py-3 pr-4 text-[#C7D2E5]">
                       {item.model_prediction}

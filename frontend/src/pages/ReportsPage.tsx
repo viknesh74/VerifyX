@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, FileSearch, ArrowUpRight, Fingerprint } from 'lucide-react';
-import { StatusBadge } from '../components/StatusBadge';
+import { ImageStatusBadge, normalizeImageDetectionStatus, StatusBadge } from '../components/StatusBadge';
 import { api } from '../services/api';
 import type { AnalysisRecord } from '../types';
 
@@ -61,7 +61,14 @@ export function ReportsPage() {
                     {item.media_type.toUpperCase()} • {new Date(item.created_at).toLocaleString()}
                   </p>
                 </div>
-                <StatusBadge status={item.final_status} size="sm" />
+                {item.media_type === 'image' && normalizeImageDetectionStatus(item.details?.detection_status) ? (
+                  <ImageStatusBadge
+                    status={normalizeImageDetectionStatus(item.details?.detection_status)!}
+                    size="sm"
+                  />
+                ) : (
+                  <StatusBadge status={item.final_status} size="sm" />
+                )}
               </div>
 
               <p className="text-xs text-[#C7D2E5] line-clamp-2">{item.status_reason}</p>

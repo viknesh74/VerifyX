@@ -1,5 +1,33 @@
 export type FinalStatus = 'VERIFIED' | 'SUSPICIOUS' | 'UNABLE TO VERIFY';
+export type ImageDetectionStatus =
+  | 'AI GENERATED'
+  | 'DEEPFAKE DETECTED'
+  | 'AUTHENTIC LIKELY'
+  | 'INCONCLUSIVE'
+  | 'ANALYSIS FAILED';
 export type MediaType = 'image' | 'video' | 'audio' | 'document';
+
+export interface ImageModelBreakdown {
+  key: string;
+  name: string;
+  model_id: string;
+  role: string;
+  status: 'completed' | 'failed';
+  error?: string | null;
+  fake_probability?: number | null;
+  full_image_probability?: number | null;
+  natural_probability?: number | null;
+  confidence_score?: number | null;
+  verdict: string;
+  faces_detected?: number;
+  small_faces_skipped?: number;
+}
+
+export interface ModelAgreementInfo {
+  status: string;
+  label: string;
+  summary: string;
+}
 
 export interface User {
   id: string;
@@ -58,6 +86,7 @@ export interface AnalysisSummary {
   file_name: string;
   media_type: MediaType;
   final_status: FinalStatus;
+  detection_status?: string | null;
   ai_model_used: string;
   model_prediction: string;
   confidence_score?: number | null;

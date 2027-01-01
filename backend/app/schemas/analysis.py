@@ -88,6 +88,7 @@ class AnalysisSummaryItem(BaseModel):
     file_name: str
     media_type: MediaType
     final_status: FinalStatus
+    detection_status: str | None = None
     ai_model_used: str
     model_prediction: str
     confidence_score: float | None = None

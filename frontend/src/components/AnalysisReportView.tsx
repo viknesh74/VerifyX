@@ -34,8 +34,13 @@ import {
   YAxis,
 } from 'recharts';
 import { api } from '../services/api';
-import type { AnalysisRecord } from '../types';
-import { SeverityBadge, StatusBadge } from './StatusBadge';
+import type { AnalysisRecord, ImageModelBreakdown, ModelAgreementInfo } from '../types';
+import {
+  ImageStatusBadge,
+  normalizeImageDetectionStatus,
+  SeverityBadge,
+  StatusBadge,
+} from './StatusBadge';
 
 interface AnalysisReportViewProps {
   record: AnalysisRecord;
@@ -78,6 +83,28 @@ export function AnalysisReportView({
   const pdfSig = creds.pdf_signature || {};
   const frames: Array<any> = details.frames || [];
   const selectedFrame = frames[selectedFrameIdx] || frames[0];
+  const imageDetStatus =
+    record.media_type === 'image'
+      ? normalizeImageDetectionStatus(details.detection_status)
+      : null;
+  const modelBreakdown: ImageModelBreakdown[] = Array.isArray(details.model_breakdown)
+    ? details.model_breakdown
+    : [];
+  const modelAgreement: ModelAgreementInfo | null = details.model_agreement || null;
+  const faceScores: Array<any> = Array.isArray(details.face_scores) ? details.face_scores : [];
+
+  const heroBoxStyle = (() => {
+    if (imageDetStatus) {
+      if (imageDetStatus === 'AUTHENTIC LIKELY') return 'border-[#23D5A0]/35 bg-[#23D5A0]/6';
+      if (imageDetStatus === 'INCONCLUSIVE') return 'border-[#FFB547]/35 bg-[#FFB547]/7';
+      return 'border-[#FF4D67]/35 bg-[#FF4D67]/7';
+    }
+    return record.final_status === 'VERIFIED'
+      ? 'border-[#23D5A0]/35 bg-[#23D5A0]/6'
+      : record.final_status === 'SUSPICIOUS'
+      ? 'border-[#FF4D67]/35 bg-[#FF4D67]/7'
+      : 'border-[#FFB547]/35 bg-[#FFB547]/7';
+  })();
 
   return (
     <div className="space-y-6">
@@ -92,9 +119,17 @@ export function AnalysisReportView({
               <span className="rounded-md border border-[#243452] bg-[#080D19] px-2.5 py-0.5 font-mono text-[11px] uppercase text-[#8994A8]">
                 {record.media_type}
               </span>
-              <span className="rounded-md border border-[#3867FF]/35 bg-[#3867FF]/12 px-2.5 py-0.5 font-mono text-[11px] text-[#9EB7FF]">
+              <span
+                className={`rounded-md border px-2.5 py-0.5 font-mono text-[11px] ${
+                  record.inference_mode === 'analysis_failed'
+                    ? 'border-[#FF4D67]/40 bg-[#FF4D67]/12 text-[#FF4D67]'
+                    : 'border-[#3867FF]/35 bg-[#3867FF]/12 text-[#9EB7FF]'
+                }`}
+              >
                 {record.inference_mode === 'live_model'
                   ? 'LIVE AI INFERENCE'
+                  : record.inference_mode === 'analysis_failed'
+                  ? 'ANALYSIS FAILED'
                   : record.inference_mode.toUpperCase()}
               </span>
               {record.is_sample_demo && (
@@ -109,11 +144,35 @@ export function AnalysisReportView({
             <p className="text-xs text-[#8994A8] font-mono">
               Analysed {new Date(record.created_at).toLocaleString()} • {record.file_size_bytes.toLocaleString()} bytes •{' '}
               {record.mime_type} • {record.processing_time_ms} ms
+              {Array.isArray(details.image_dimensions)
+                ? ` • ${details.image_dimensions[0]}×${details.image_dimensions[1]} px`
+                : ''}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <StatusBadge status={record.final_status} size="lg" />
+            {imageDetStatus ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <ImageStatusBadge status={imageDetStatus} size="lg" />
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-mono text-[11px] font-medium ${
+                    record.final_status === 'VERIFIED'
+                      ? 'border-[#23D5A0]/35 bg-[#23D5A0]/8 text-[#23D5A0]'
+                      : record.final_status === 'SUSPICIOUS'
+                      ? 'border-[#FF4D67]/35 bg-[#FF4D67]/10 text-[#FF8A9B]'
+                      : 'border-[#263554] bg-[#080D19] text-[#8994A8]'
+                  }`}
+                  title="Cryptographic provenance check (C2PA credentials or SHA-256 reference hash)"
+                >
+                  PROVENANCE:{' '}
+                  {record.final_status === 'UNABLE TO VERIFY'
+                    ? 'NO SIGNATURE'
+                    : record.final_status}
+                </span>
+              </div>
+            ) : (
+              <StatusBadge status={record.final_status} size="lg" />
+            )}
             <button
               type="button"
               onClick={handleDownloadPdf}
@@ -132,16 +191,15 @@ export function AnalysisReportView({
           </div>
         )}
 
-        <div
-          className={`rounded-xl border p-4 ${
-            record.final_status === 'VERIFIED'
-              ? 'border-[#23D5A0]/35 bg-[#23D5A0]/6'
-              : record.final_status === 'SUSPICIOUS'
-              ? 'border-[#FF4D67]/35 bg-[#FF4D67]/7'
-              : 'border-[#FFB547]/35 bg-[#FFB547]/7'
-          }`}
-        >
-          <p className="text-sm leading-relaxed text-[#F5F7FF]">{record.status_reason}</p>
+        <div className={`rounded-xl border p-4 space-y-1.5 ${heroBoxStyle}`}>
+          {imageDetStatus && details.decision_rationale && (
+            <p className="text-sm font-medium leading-relaxed text-[#F5F7FF]">
+              {details.decision_rationale}
+            </p>
+          )}
+          <p className={`${imageDetStatus && details.decision_rationale ? 'text-xs text-[#8994A8]' : 'text-sm text-[#F5F7FF]'} leading-relaxed`}>
+            {record.status_reason}
+          </p>
         </div>
 
         {/* SHA-256 Digest Bar */}
@@ -186,15 +244,15 @@ export function AnalysisReportView({
               AI / Forensic Signal Analysis
             </h3>
             <span className="text-xs font-mono text-[#8994A8]">
-              Status: {details.detection_status || 'EVALUATED'}
+              Classification: {imageDetStatus || details.detection_status || 'EVALUATED'}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-[#22314F] bg-[#080D19]/75 p-3.5">
-              <p className="text-[11px] uppercase tracking-wider text-[#8994A8]">Model Prediction</p>
+              <p className="text-[11px] uppercase tracking-wider text-[#8994A8]">Classification Verdict</p>
               <p className="font-display text-base font-bold text-[#F5F7FF] mt-1">
-                {record.model_prediction}
+                {imageDetStatus || record.model_prediction}
               </p>
             </div>
             <div className="rounded-xl border border-[#22314F] bg-[#080D19]/75 p-3.5">
@@ -202,7 +260,9 @@ export function AnalysisReportView({
               <p className="font-display text-lg font-bold text-[#00E5FF] mt-1">
                 {record.confidence_score !== null && record.confidence_score !== undefined
                   ? `${record.confidence_score.toFixed(1)}%`
-                  : details.detection_status === 'INCONCLUSIVE'
+                  : imageDetStatus === 'ANALYSIS FAILED' || details.detection_status === 'ANALYSIS FAILED'
+                  ? 'Analysis Failed'
+                  : imageDetStatus === 'INCONCLUSIVE' || details.detection_status === 'INCONCLUSIVE'
                   ? 'Inconclusive'
                   : 'N/A'}
               </p>
@@ -213,10 +273,15 @@ export function AnalysisReportView({
             <p className="text-[11px] uppercase tracking-wider text-[#8994A8]">Model Pipeline</p>
             <p className="font-mono text-xs text-[#F5F7FF] mt-1 break-words">{record.ai_model_used}</p>
           </div>
-          {details.decision_rationale && (
-            <div className="rounded-xl border border-[#22314F] bg-[#080D19]/75 p-3.5">
-              <p className="text-[11px] uppercase tracking-wider text-[#8994A8]">Classification Basis</p>
-              <p className="text-xs text-[#C7D2E5] mt-1 leading-relaxed">{details.decision_rationale}</p>
+          {modelAgreement && (
+            <div className="rounded-xl border border-[#22314F] bg-[#080D19]/75 p-3.5 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] uppercase tracking-wider text-[#8994A8]">Model Agreement</p>
+                <span className="font-mono text-[11px] font-semibold text-[#00E5FF]">
+                  {modelAgreement.label}
+                </span>
+              </div>
+              <p className="text-xs text-[#C7D2E5] leading-relaxed">{modelAgreement.summary}</p>
             </div>
           )}
         </div>
@@ -280,9 +345,148 @@ export function AnalysisReportView({
               Visual & Deepfake Forensics Inspection
             </h3>
             <span className="font-mono text-xs text-[#8994A8]">
+              {Array.isArray(details.image_dimensions)
+                ? `${details.image_dimensions[0]}×${details.image_dimensions[1]} px • `
+                : ''}
               Faces Detected: {details.faces_detected ?? 0} • High-Freq Ratio: {details.high_freq_energy_ratio ?? 'N/A'}
             </span>
           </div>
+
+          {details.low_resolution_flag && details.low_resolution_explanation && (
+            <div className="rounded-xl border border-[#FFB547]/40 bg-[#FFB547]/10 px-4 py-3 text-xs text-[#FFD58A] flex items-start gap-2.5">
+              <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#FFB547]" />
+              <span>
+                <strong>Low-Resolution Advisory:</strong> {details.low_resolution_explanation}
+              </span>
+            </div>
+          )}
+
+          {details.analysis_failed && (
+            <div className="rounded-xl border border-[#FF4D67]/45 bg-[#FF4D67]/12 px-4 py-3 text-xs text-[#FFB3BF] flex items-start gap-2.5">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#FF4D67]" />
+              <span>
+                <strong>Analysis Failed Notice:</strong> Image decoding or AI inference failed. Per VerifyX forensic policy, this image is never marked as authentic when AI verification fails.
+              </span>
+            </div>
+          )}
+
+          {modelBreakdown.length > 0 && (
+            <div className="space-y-3">
+              <p className="font-mono text-xs uppercase tracking-wider text-[#8994A8]">
+                Individual Model Confidence Breakdown
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {modelBreakdown.map((m) => {
+                  const pct =
+                    m.fake_probability != null
+                      ? m.fake_probability
+                      : 0;
+                  const barColor =
+                    m.status === 'failed'
+                      ? 'bg-[#FF4D67]'
+                      : pct >= 55
+                      ? 'bg-[#FF4D67]'
+                      : pct >= 25
+                      ? 'bg-[#FFB547]'
+                      : 'bg-[#23D5A0]';
+                  return (
+                    <div
+                      key={m.key}
+                      className="rounded-xl border border-[#22314F] bg-[#080D19]/80 p-4 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-display text-sm font-bold text-[#F5F7FF] truncate">
+                            {m.name}
+                          </p>
+                          <p className="text-[11px] text-[#8994A8]">{m.role}</p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded px-2 py-0.5 font-mono text-[10px] font-semibold border ${
+                            m.status === 'failed'
+                              ? 'border-[#FF4D67]/40 bg-[#FF4D67]/15 text-[#FF4D67]'
+                              : m.verdict.includes('AI') || m.verdict.includes('Deepfake')
+                              ? 'border-[#FF4D67]/40 bg-[#FF4D67]/15 text-[#FF4D67]'
+                              : m.verdict.includes('Ambiguous') || m.verdict.includes('Borderline')
+                              ? 'border-[#FFB547]/40 bg-[#FFB547]/15 text-[#FFB547]'
+                              : m.verdict.includes('No Face') || m.verdict.includes('Skipped')
+                              ? 'border-[#263554] bg-[#101827] text-[#8994A8]'
+                              : 'border-[#23D5A0]/40 bg-[#23D5A0]/10 text-[#23D5A0]'
+                          }`}
+                        >
+                          {m.verdict}
+                        </span>
+                      </div>
+
+                      {m.fake_probability != null ? (
+                        <>
+                          <div className="space-y-1">
+                            <div className="flex justify-between font-mono text-[11px]">
+                              <span className="text-[#8994A8]">Synthetic / Fake Score</span>
+                              <span className="font-semibold text-[#F5F7FF]">
+                                {m.fake_probability.toFixed(1)}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-[#152036] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${barColor}`}
+                                style={{ width: `${Math.min(100, Math.max(2, pct))}%` }}
+                              />
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap justify-between gap-2 font-mono text-[10px] text-[#8994A8]">
+                            <span>
+                              Natural: {m.natural_probability != null ? `${m.natural_probability.toFixed(1)}%` : '—'}
+                            </span>
+                            <span>
+                              Model Certainty: {m.confidence_score != null ? `${m.confidence_score.toFixed(1)}%` : '—'}
+                            </span>
+                          </div>
+                          {m.full_image_probability != null && (
+                            <p className="font-mono text-[10px] text-[#6E7E9C]">
+                              Full Frame: {m.full_image_probability.toFixed(1)}% • Aspect Max: {m.fake_probability.toFixed(1)}%
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <p className="font-mono text-xs text-[#8994A8] pt-1">
+                          {m.error
+                            ? `Execution error: ${m.error}`
+                            : m.small_faces_skipped && m.small_faces_skipped > 0
+                            ? `${m.small_faces_skipped} face crop(s) below minimum 48px threshold.`
+                            : 'No qualifying face >= 48px detected in image.'}
+                        </p>
+                      )}
+                      <p className="font-mono text-[10px] text-[#566582] truncate" title={m.model_id}>
+                        {m.model_id}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {faceScores.length > 0 && (
+                <div className="rounded-xl border border-[#22314F] bg-[#080D19]/75 p-3.5 space-y-2">
+                  <p className="font-mono text-[11px] uppercase text-[#8994A8]">
+                    Detected Face Crops Scored by EfficientNet-B4 ({faceScores.length})
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {faceScores.map((fs, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-lg border border-[#1E2E4A] bg-[#101827] px-3 py-1.5 font-mono text-[11px] text-[#C7D2E5]"
+                      >
+                        Face #{idx + 1} ({fs.crop_size?.[0]}×{fs.crop_size?.[1]}px, SSD {(fs.det_conf * 100).toFixed(0)}%) → Fake{' '}
+                        <span className={fs.fake_prob >= 0.72 ? 'text-[#FF4D67] font-semibold' : 'text-[#23D5A0] font-semibold'}>
+                          {(fs.fake_prob * 100).toFixed(1)}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {(localPreviewUrl || details.preview_thumbnail_b64) && (

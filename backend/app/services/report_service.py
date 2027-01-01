@@ -163,6 +163,9 @@ def generate_forensic_pdf_report(record: dict[str, Any], investigator: dict[str,
         if record.get("confidence_score") is not None
         else "N/A"
     )
+    details = record.get("details") or {}
+    det_status = details.get("detection_status")
+    model_agreement = (details.get("model_agreement") or {}).get("label")
     meta_rows = [
         ["File Name", Paragraph(record["file_name"], body_style), "Media Category", record["media_type"].upper()],
         ["MIME / Extension", f"{record['mime_type']} ({record['file_extension']})", "File Size", f"{record['file_size_bytes']:,} bytes"],
@@ -170,6 +173,10 @@ def generate_forensic_pdf_report(record: dict[str, Any], investigator: dict[str,
         ["SHA-256 Digest", Paragraph(record["sha256_hash"], mono_style), "Reference Match", record["hash_match_status"].upper()],
         ["AI Model Used", Paragraph(record["ai_model_used"], body_style), "Model Prediction", f"{record['model_prediction']} ({conf_str})"],
     ]
+    if det_status:
+        meta_rows.append(
+            ["AI Classification", Paragraph(f"<b>{det_status}</b>", body_style), "Model Agreement", Paragraph(model_agreement or "Evaluated", body_style)]
+        )
     info_tbl = Table(meta_rows, colWidths=[34 * mm, 68 * mm, 32 * mm, 44 * mm])
     info_tbl.setStyle(
         TableStyle(

@@ -9,7 +9,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { StatusBadge } from '../components/StatusBadge';
+import { ImageStatusBadge, normalizeImageDetectionStatus, StatusBadge } from '../components/StatusBadge';
 import { api } from '../services/api';
 import type { AnalysisRecord } from '../types';
 
@@ -182,7 +182,19 @@ export function HistoryPage() {
                       {new Date(item.created_at).toLocaleString()}
                     </td>
                     <td className="py-3.5 pr-4">
-                      <StatusBadge status={item.final_status} size="sm" />
+                      {item.media_type === 'image' && normalizeImageDetectionStatus(item.details?.detection_status) ? (
+                        <div className="space-y-1">
+                          <ImageStatusBadge
+                            status={normalizeImageDetectionStatus(item.details?.detection_status)!}
+                            size="sm"
+                          />
+                          <p className="font-mono text-[10px] text-[#6E7E9C]">
+                            Prov: {item.final_status === 'UNABLE TO VERIFY' ? 'No Signature' : item.final_status}
+                          </p>
+                        </div>
+                      ) : (
+                        <StatusBadge status={item.final_status} size="sm" />
+                      )}
                     </td>
                     <td className="py-3.5 pr-4 font-mono text-[11px] text-[#8994A8] max-w-[240px] truncate">
                       {item.ai_model_used}

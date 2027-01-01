@@ -353,6 +353,7 @@ def get_dashboard_statistics(user_id: str) -> dict[str, Any]:
                 "file_name": i["file_name"],
                 "media_type": i["media_type"],
                 "final_status": i["final_status"],
+                "detection_status": (i.get("details") or {}).get("detection_status"),
                 "ai_model_used": i["ai_model_used"],
                 "model_prediction": i["model_prediction"],
                 "confidence_score": i["confidence_score"],
