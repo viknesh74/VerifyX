@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import cv2
 import exifread
+import imageio_ffmpeg
 import pymupdf as fitz
 import soundfile as sf
 from PIL import Image
@@ -171,15 +173,66 @@ def extract_video_metadata(file_path: Path) -> dict[str, Any]:
     return meta
 
 
+def _probe_audio_stream_ffmpeg(file_path: Path) -> dict[str, Any]:
+    """Probe container and audio stream specs via ffmpeg stderr header dump."""
+    info: dict[str, Any] = {"has_audio_stream": False, "has_video_stream": False}
+    try:
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        proc = subprocess.run(
+            [ffmpeg_exe, "-hide_banner", "-i", str(file_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=15,
+        )
+        stderr = proc.stderr or ""
+    except Exception as exc:
+        info["probe_error"] = str(exc)
+        return info
+
+    dur_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr)
+    if dur_match:
+        h, m, s = int(dur_match.group(1)), int(dur_match.group(2)), float(dur_match.group(3))
+        info["duration_seconds"] = round(h * 3600 + m * 60 + s, 3)
+
+    if re.search(r"Stream\s+#\d+:\d+.*?\bVideo:", stderr):
+        info["has_video_stream"] = True
+
+    audio_match = re.search(r"Stream\s+#\d+:\d+.*?\bAudio:\s*([^\r\n]+)", stderr)
+    if audio_match:
+        info["has_audio_stream"] = True
+        desc = audio_match.group(1)
+        codec_match = re.match(r"([A-Za-z0-9_.-]+)", desc.strip())
+        if codec_match:
+            info["subtype"] = codec_match.group(1).upper()
+        sr_match = re.search(r"(\d+)\s*Hz", desc)
+        if sr_match:
+            info["sample_rate"] = int(sr_match.group(1))
+        if re.search(r"\bmono\b", desc, re.IGNORECASE):
+            info["channels"] = 1
+        elif re.search(r"\bstereo\b", desc, re.IGNORECASE):
+            info["channels"] = 2
+        elif ch_match := re.search(r"(\d+)\s*channels?", desc, re.IGNORECASE):
+            info["channels"] = int(ch_match.group(1))
+        br_match = re.search(r"(\d+)\s*kb/s", desc)
+        if br_match:
+            info["bitrate_kbps"] = int(br_match.group(1))
+
+    return info
+
+
 def extract_audio_metadata(file_path: Path) -> dict[str, Any]:
-    """Extract audio stream metadata including sample rate, channels, duration, and ID3/RIFF tags."""
+    """Extract audio stream metadata including sample rate, channels, duration, and container tags."""
+    ext = file_path.suffix.lower()
     meta: dict[str, Any] = {
         "sample_rate": None,
         "channels": None,
         "frames": None,
         "duration_seconds": None,
-        "format": None,
+        "format": ext.lstrip(".").upper() or None,
         "subtype": None,
+        "container_extension": ext,
+        "has_video_stream": False,
         "ai_software_markers": [],
     }
     try:
@@ -195,7 +248,25 @@ def extract_audio_metadata(file_path: Path) -> dict[str, Any]:
             }
         )
     except Exception as exc:
-        meta["extraction_warning"] = f"SoundFile metadata fallback required: {exc}"
+        probed = _probe_audio_stream_ffmpeg(file_path)
+        meta["has_video_stream"] = bool(probed.get("has_video_stream"))
+        if probed.get("has_audio_stream"):
+            meta.update(
+                {
+                    "sample_rate": probed.get("sample_rate"),
+                    "channels": probed.get("channels"),
+                    "duration_seconds": probed.get("duration_seconds"),
+                    "subtype": probed.get("subtype"),
+                    **({"bitrate_kbps": probed["bitrate_kbps"]} if "bitrate_kbps" in probed else {}),
+                }
+            )
+        else:
+            if probed.get("duration_seconds") is not None:
+                meta["duration_seconds"] = probed["duration_seconds"]
+            meta["extraction_warning"] = (
+                probed.get("probe_error")
+                or f"No audio stream detected in container ({exc})"
+            )
 
     try:
         head = file_path.read_bytes()[:131072].decode("latin-1", errors="ignore")

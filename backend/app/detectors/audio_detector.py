@@ -20,13 +20,18 @@ from app.utils.file_security import cleanup_file
 
 AUDIO_LIMITATIONS = [
     "MelodyMachine/Deepfake-audio-detection-V2 is a Wav2Vec2 sequence classifier trained on specific English/benchmark spoofing corpora; unseen TTS/VC engines, noisy backgrounds, or non-English speech may degrade accuracy.",
-    "Heavy lossy audio compression (low-bitrate MP3/WhatsApp re-encoding) can alter high-frequency vocoder artifacts.",
+    "For MP4/M4A/AAC/MP3/OGG/WEBM containers, VerifyX demuxes only the audio track via FFmpeg into 16 kHz mono PCM; visual frames inside MP4/WEBM containers are not inspected by Audio Detection.",
+    "Heavy lossy audio compression (low-bitrate MP3/AAC/WhatsApp re-encoding) can alter high-frequency vocoder artifacts.",
     "Acoustic telemetry (spectral centroid, flatness, ZCR) characterizes signal physics and is not standalone proof of synthetic speech.",
 ]
 
 
+class NoAudioStreamError(ValueError):
+    """Raised when an uploaded media container has no decodable audio stream."""
+
+
 def _load_audio_16k_mono(file_path: Path) -> tuple[np.ndarray, int]:
-    """Load audio and resample to 16 kHz mono float32; convert via ffmpeg if needed (e.g., MP3)."""
+    """Load audio and resample to 16 kHz mono float32; extract/convert via ffmpeg for compressed or MP4 containers."""
     try:
         data, sr = sf.read(str(file_path), dtype="float32", always_2d=False)
         if data.ndim > 1:
@@ -38,13 +43,26 @@ def _load_audio_16k_mono(file_path: Path) -> tuple[np.ndarray, int]:
         temp_wav = TEMP_DIR / f"{uuid.uuid4().hex}.wav"
         try:
             ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-            subprocess.run(
-                [ffmpeg_exe, "-y", "-i", str(file_path), "-ac", "1", "-ar", "16000", str(temp_wav)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=True,
-                timeout=30,
+            proc = subprocess.run(
+                [ffmpeg_exe, "-y", "-i", str(file_path), "-vn", "-ac", "1", "-ar", "16000", str(temp_wav)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=45,
             )
+            if proc.returncode != 0:
+                stderr = proc.stderr or ""
+                lowered = stderr.lower()
+                if (
+                    "does not contain any stream" in lowered
+                    or "matches no streams" in lowered
+                    or ("stream #" in lowered and "audio:" not in lowered)
+                ):
+                    raise NoAudioStreamError(
+                        "Uploaded container has no decodable audio stream (video-only or silent trackless container)."
+                    )
+                last_line = stderr.strip().splitlines()[-1] if stderr.strip() else "unknown FFmpeg error"
+                raise RuntimeError(f"FFmpeg audio decode error: {last_line}")
             data, sr = sf.read(str(temp_wav), dtype="float32", always_2d=False)
             if data.ndim > 1:
                 data = np.mean(data, axis=1)
@@ -90,8 +108,39 @@ def _extract_waveform_and_features(audio: np.ndarray, sr: int = 16000) -> dict[s
 
 def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]:
     """Run Librosa feature extraction and Wav2Vec2 synthetic speech detection across windows."""
+    ext = file_path.suffix.lower()
+    extracted_from_container = ext in {".mp4", ".webm"} or bool(audio_meta.get("has_video_stream"))
     try:
         audio_16k, orig_sr = _load_audio_16k_mono(file_path)
+    except NoAudioStreamError as exc:
+        return {
+            "inference_mode": "deterministic_forensics",
+            "model_used": "FFmpeg Audio Demuxer",
+            "prediction": "No Audio Stream Found",
+            "confidence_score": None,
+            "is_suspicious_ai": False,
+            "is_inconclusive": True,
+            "inconclusive_reason": (
+                "Automated audio classification could not run because the uploaded container does not contain "
+                "a decodable audio stream (and no cryptographic provenance was verified)."
+            ),
+            "indicators": [
+                IndicatorItem(
+                    code="AUDIO_NO_STREAM",
+                    category="structure",
+                    severity="low",
+                    title="No Audio Stream Found in Container",
+                    detail=f"{exc} Use Video Detection if you want to inspect visual frames instead.",
+                )
+            ],
+            "details": {
+                "duration_seconds": audio_meta.get("duration_seconds"),
+                "extracted_from_container": extracted_from_container,
+                "source_container": ext.lstrip(".").upper(),
+                "segments": [],
+            },
+            "limitations": AUDIO_LIMITATIONS,
+        }
     except Exception as exc:
         return {
             "inference_mode": "deterministic_forensics",
@@ -99,16 +148,26 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
             "prediction": "Unreadable Audio Stream",
             "confidence_score": None,
             "is_suspicious_ai": False,
+            "is_inconclusive": True,
+            "inconclusive_reason": (
+                "Automated audio classification could not run because the audio stream failed to decode cleanly, "
+                "and no cryptographic provenance was present."
+            ),
             "indicators": [
                 IndicatorItem(
                     code="AUDIO_DECODE_FAILED",
                     category="structure",
-                    severity="medium",
+                    severity="low",
                     title="Audio Decoding Error",
                     detail=f"Failed to decode audio samples cleanly: {exc}",
                 )
             ],
-            "details": {"duration_seconds": audio_meta.get("duration_seconds"), "segments": []},
+            "details": {
+                "duration_seconds": audio_meta.get("duration_seconds"),
+                "extracted_from_container": extracted_from_container,
+                "source_container": ext.lstrip(".").upper(),
+                "segments": [],
+            },
             "limitations": AUDIO_LIMITATIONS,
         }
 
@@ -119,6 +178,11 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
             "prediction": "Audio Too Short (< 0.1s)",
             "confidence_score": None,
             "is_suspicious_ai": False,
+            "is_inconclusive": True,
+            "inconclusive_reason": (
+                "Automated audio classification was INCONCLUSIVE because the audio clip is shorter than 0.1 seconds, "
+                "and no cryptographic provenance was present."
+            ),
             "indicators": [
                 IndicatorItem(
                     code="AUDIO_TOO_SHORT",
@@ -128,12 +192,19 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
                     detail="Audio clip is shorter than 0.1 seconds and cannot be reliably evaluated by Wav2Vec2.",
                 )
             ],
-            "details": {"duration_seconds": round(len(audio_16k) / 16000.0, 3), "segments": []},
+            "details": {
+                "duration_seconds": round(len(audio_16k) / 16000.0, 3),
+                "extracted_from_container": extracted_from_container,
+                "source_container": ext.lstrip(".").upper(),
+                "segments": [],
+            },
             "limitations": AUDIO_LIMITATIONS,
         }
 
     features = _extract_waveform_and_features(audio_16k, sr=16000)
     features["original_sample_rate"] = audio_meta.get("sample_rate") or orig_sr
+    features["extracted_from_container"] = extracted_from_container
+    features["source_container"] = ext.lstrip(".").upper()
 
     if not registry.load_audio_wav2vec():
         return {
@@ -198,6 +269,19 @@ def analyze_audio(file_path: Path, audio_meta: dict[str, Any]) -> dict[str, Any]
     is_suspicious_ai = max_fake >= 0.60 or mean_fake >= 0.55
 
     indicators: list[IndicatorItem] = []
+    if extracted_from_container:
+        indicators.append(
+            IndicatorItem(
+                code="AUDIO_TRACK_EXTRACTED",
+                category="metadata",
+                severity="info",
+                title="Audio Track Extracted From Media Container",
+                detail=(
+                    f"Demuxed audio stream from {ext} container into 16 kHz mono PCM for Librosa & Wav2Vec2 analysis. "
+                    "Visual frames (if present) are not analyzed here; use Video Detection for visual deepfake checks."
+                ),
+            )
+        )
     if is_suspicious_ai:
         susp_windows = [f"{s['start_sec']}-{s['end_sec']}s" for s in segments if s["fake_prob"] >= 0.55]
         indicators.append(

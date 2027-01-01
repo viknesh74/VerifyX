@@ -141,10 +141,13 @@ def _create_test_video(tmpdir: Path, base_img: Path) -> Path:
     return out_mp4
 
 
-def _create_synthetic_speech_wav_and_mp3(tmpdir: Path) -> tuple[Path, Path]:
-    """Generate real synthetic TTS speech WAV (via Windows SAPI) and MP3 (via ffmpeg)."""
+def _create_synthetic_speech_samples(tmpdir: Path, sample_mp4: Path) -> tuple[Path, Path, Path, Path, Path]:
+    """Generate real synthetic TTS speech WAV, MP3, M4A, OGG, and an AV MP4 container."""
     wav_path = tmpdir / "synthetic_tts.wav"
     mp3_path = tmpdir / "synthetic_tts.mp3"
+    m4a_path = tmpdir / "synthetic_tts.m4a"
+    ogg_path = tmpdir / "synthetic_tts.ogg"
+    av_mp4_path = tmpdir / "synthetic_speech_clip.mp4"
 
     ps_script = (
         "Add-Type -AssemblyName System.Speech; "
@@ -179,7 +182,43 @@ def _create_synthetic_speech_wav_and_mp3(tmpdir: Path) -> tuple[Path, Path]:
         check=True,
         timeout=20,
     )
-    return wav_path, mp3_path
+    subprocess.run(
+        [ffmpeg_exe, "-y", "-i", str(wav_path), "-c:a", "aac", "-b:a", "128k", str(m4a_path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=True,
+        timeout=20,
+    )
+    subprocess.run(
+        [ffmpeg_exe, "-y", "-i", str(wav_path), "-c:a", "libvorbis", str(ogg_path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=True,
+        timeout=20,
+    )
+    subprocess.run(
+        [
+            ffmpeg_exe,
+            "-y",
+            "-stream_loop",
+            "-1",
+            "-i",
+            str(sample_mp4),
+            "-i",
+            str(wav_path),
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-shortest",
+            str(av_mp4_path),
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=True,
+        timeout=20,
+    )
+    return wav_path, mp3_path, m4a_path, ogg_path, av_mp4_path
 
 
 def run_suite() -> None:
@@ -209,7 +248,7 @@ def run_suite() -> None:
         unsigned_pdf, signed_pdf, tampered_pdf = _create_signed_and_tampered_pdfs(tmpdir)
         doc_scan_png = _create_document_scan_png(tmpdir)
         sample_mp4 = _create_test_video(tmpdir, photo_path)
-        speech_wav, speech_mp3 = _create_synthetic_speech_wav_and_mp3(tmpdir)
+        speech_wav, speech_mp3, speech_m4a, speech_ogg, speech_mp4 = _create_synthetic_speech_samples(tmpdir, sample_mp4)
 
         with TestClient(app) as client:
             print("1. Checking /api/health...")
@@ -320,17 +359,41 @@ def run_suite() -> None:
             assert d_vid["inference_mode"] == "live_model"
             print(f"   Video: frames={d_vid['details']['frames_analyzed']}, status={d_vid['final_status']}, pred={d_vid['model_prediction']}")
 
-            print("6. Testing Audio Synthetic Speech Detection (WAV & MP3)...")
-            for label, apath, amime in [("WAV", speech_wav, "audio/wav"), ("MP3", speech_mp3, "audio/mpeg")]:
+            print("6. Testing Audio Synthetic Speech Detection (WAV, MP3, M4A, OGG, MP4 Audio Track & Silent MP4)...")
+            for label, apath, amime in [
+                ("WAV", speech_wav, "audio/wav"),
+                ("MP3", speech_mp3, "audio/mpeg"),
+                ("M4A", speech_m4a, "audio/mp4"),
+                ("OGG", speech_ogg, "audio/ogg"),
+                ("MP4_AUDIO", speech_mp4, "video/mp4"),
+            ]:
                 with apath.open("rb") as fp:
                     r_aud = client.post("/api/analyze/audio", headers=hdr_a, files={"file": (apath.name, fp, amime)})
                 assert r_aud.status_code == 200, r_aud.text
                 d_aud = r_aud.json()
                 created_ids_user_a.append(d_aud["id"])
-                assert d_aud["inference_mode"] == "live_model"
+                assert d_aud["inference_mode"] == "live_model", d_aud
                 assert len(d_aud["details"]["waveform_points"]) >= 10
                 assert len(d_aud["details"]["segments"]) >= 1
+                if label == "MP4_AUDIO":
+                    assert d_aud["details"].get("extracted_from_container") is True, d_aud["details"]
+                    assert d_aud["metadata"].get("sample_rate") is not None, d_aud["metadata"]
+                    assert any(ind["code"] == "AUDIO_TRACK_EXTRACTED" for ind in d_aud["indicators"])
                 print(f"   Audio ({label}): status={d_aud['final_status']}, pred={d_aud['model_prediction']} ({d_aud['confidence_score']}%)")
+
+            with sample_mp4.open("rb") as fp:
+                r_silent = client.post(
+                    "/api/analyze/audio",
+                    headers=hdr_a,
+                    files={"file": ("silent_video_only.mp4", fp, "video/mp4")},
+                )
+            assert r_silent.status_code == 200, r_silent.text
+            d_silent = r_silent.json()
+            created_ids_user_a.append(d_silent["id"])
+            assert d_silent["final_status"] == "UNABLE TO VERIFY", d_silent
+            assert d_silent["model_prediction"] == "No Audio Stream Found", d_silent
+            assert any(ind["code"] == "AUDIO_NO_STREAM" for ind in d_silent["indicators"]), d_silent["indicators"]
+            print(f"   Audio (SILENT_MP4): status={d_silent['final_status']}, pred={d_silent['model_prediction']}")
 
             print("7. Testing Documents (Unsigned PDF, Valid Signed PDF, Tampered PDF, PNG Scan OCR)...")
             with unsigned_pdf.open("rb") as fp:
@@ -379,6 +442,21 @@ def run_suite() -> None:
                 files={"file": ("spoofed.jpg", io.BytesIO(b"MZ_NOT_A_JPEG_HEADER_DATA"), "image/jpeg")},
             )
             assert r_spoof.status_code == 400
+
+            r_aud_txt = client.post(
+                "/api/analyze/audio",
+                headers=hdr_a,
+                files={"file": ("notes.txt", io.BytesIO(b"plain text is not audio"), "text/plain")},
+            )
+            assert r_aud_txt.status_code == 400
+
+            with doc_scan_png.open("rb") as fp:
+                r_aud_spoof = client.post(
+                    "/api/analyze/audio",
+                    headers=hdr_a,
+                    files={"file": ("fake_audio.mp4", fp, "video/mp4")},
+                )
+            assert r_aud_spoof.status_code == 400
 
             oversized = io.BytesIO(b"\x89PNG\r\n\x1a\n" + (b"0" * (51 * 1024 * 1024)))
             r_big = client.post(

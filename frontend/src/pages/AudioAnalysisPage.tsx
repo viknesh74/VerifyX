@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Mic } from 'lucide-react';
+import { AlertCircle, Info, Mic } from 'lucide-react';
 import { AnalysisReportView } from '../components/AnalysisReportView';
 import { ForensicDropzone } from '../components/ForensicDropzone';
 import { api } from '../services/api';
@@ -48,15 +48,15 @@ export function AudioAnalysisPage() {
           Synthetic Speech & Voice Clone Detection
         </h1>
         <p className="text-sm text-[#8994A8] mt-1">
-          Analyses WAV and MP3 audio using Librosa acoustic extraction and a pretrained Wav2Vec2 synthetic-speech classifier across sliding temporal windows.
+          Analyses WAV, MP3, M4A, MP4 (audio track), AAC, OGG, FLAC, and WEBM files using FFmpeg stream demuxing, Librosa acoustic extraction, and a pretrained Wav2Vec2 synthetic-speech classifier across sliding temporal windows.
         </p>
       </div>
 
       <ForensicDropzone
         title="Upload Audio Evidence"
-        subtitle="Dedicated synthetic speech classification (not speech-to-text ASR)."
-        accept=".wav,.mp3"
-        supportedFormats={['WAV', 'MP3']}
+        subtitle="Dedicated synthetic speech classification (demuxes audio tracks from MP4/M4A/WEBM containers automatically)."
+        accept=".wav,.mp3,.m4a,.mp4,.aac,.ogg,.flac,.webm"
+        supportedFormats={['WAV', 'MP3', 'M4A', 'MP4', 'AAC', 'OGG', 'FLAC', 'WEBM']}
         selectedFile={selectedFile}
         onSelectFile={(f) => {
           setSelectedFile(f);
@@ -71,7 +71,22 @@ export function AudioAnalysisPage() {
 
       {previewUrl && (
         <div className="forensic-panel rounded-2xl p-5 space-y-3">
-          <p className="font-mono text-xs uppercase text-[#8994A8]">Audio Playback Monitor</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-mono text-xs uppercase text-[#8994A8]">Audio Playback Monitor</p>
+            {selectedFile && (selectedFile.name.toLowerCase().endsWith('.mp4') || selectedFile.name.toLowerCase().endsWith('.webm')) && (
+              <span className="rounded-md border border-[#00E5FF]/30 bg-[#00E5FF]/10 px-2.5 py-0.5 font-mono text-[11px] text-[#00E5FF]">
+                Audio Track Extraction Mode
+              </span>
+            )}
+          </div>
+          {selectedFile && (selectedFile.name.toLowerCase().endsWith('.mp4') || selectedFile.name.toLowerCase().endsWith('.webm')) && (
+            <div className="rounded-lg border border-[#00E5FF]/25 bg-[#00E5FF]/8 px-3.5 py-2.5 text-xs text-[#BCEEFF] flex items-start gap-2">
+              <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#00E5FF]" />
+              <span>
+                Media container detected: VerifyX will extract and analyse the audio track for synthetic speech. Visual frames are ignored here — use Video Detection if you need visual deepfake frame analysis.
+              </span>
+            </div>
+          )}
           <audio src={previewUrl} controls className="w-full" />
         </div>
       )}

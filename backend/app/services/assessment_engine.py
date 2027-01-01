@@ -182,7 +182,7 @@ def compute_authenticity_assessment(
         )
     elif provenance_verified and ai_inconclusive:
         final_status = "UNABLE TO VERIFY"
-        status_reason = (
+        status_reason = ai_result.get("inconclusive_reason") or (
             "Cryptographic integrity/provenance passed, but the automated AI detector returned INCONCLUSIVE "
             "(note: an AI-generated file can preserve valid SHA-256 or export signatures). Manual forensic review recommended."
         )
@@ -194,7 +194,7 @@ def compute_authenticity_assessment(
                 "(trusted reference hash, valid C2PA manifest, or intact PDF signature) was present."
             )
         elif ai_inconclusive:
-            status_reason = (
+            status_reason = ai_result.get("inconclusive_reason") or (
                 f"Automated {media_type} classification was INCONCLUSIVE due to low resolution, compression degradation, "
                 "or conflicting detector outputs, and no cryptographic provenance (C2PA, digital signature, or reference SHA-256) was present."
             )

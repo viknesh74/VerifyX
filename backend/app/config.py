@@ -87,7 +87,7 @@ ALLOWED_MEDIA: dict[str, dict[str, set[str]]] = {
         },
     },
     "audio": {
-        "extensions": {".wav", ".mp3"},
+        "extensions": {".wav", ".mp3", ".m4a", ".mp4", ".aac", ".ogg", ".flac", ".webm"},
         "mimes": {
             "audio/wav",
             "audio/x-wav",
@@ -95,6 +95,18 @@ ALLOWED_MEDIA: dict[str, dict[str, set[str]]] = {
             "audio/mpeg",
             "audio/mp3",
             "audio/x-mpeg",
+            "audio/mp4",
+            "audio/x-m4a",
+            "video/mp4",
+            "audio/aac",
+            "audio/x-aac",
+            "audio/aacp",
+            "audio/ogg",
+            "application/ogg",
+            "audio/flac",
+            "audio/x-flac",
+            "audio/webm",
+            "video/webm",
         },
     },
     "document": {

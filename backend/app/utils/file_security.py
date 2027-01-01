@@ -48,23 +48,34 @@ def _inspect_magic_mime(header: bytes, extension: str) -> str | None:
     if kind:
         if extension == ".mov" and kind.mime == "video/mp4":
             return "video/quicktime"
+        if extension == ".m4a" and kind.mime in {"video/mp4", "audio/mp4"}:
+            return "audio/mp4"
         return kind.mime
 
-    # Fallback check for raw MP3 frames without ID3 header (MPEG frame sync 0xFF 0xE0)
+    # Fallback check for raw MP3 / AAC frames without container wrapper
     if extension == ".mp3" and len(header) >= 2:
         if header.startswith(b"ID3") or (header[0] == 0xFF and (header[1] & 0xE0) == 0xE0):
             return "audio/mpeg"
+    if extension == ".aac" and len(header) >= 2:
+        if header[0] == 0xFF and (header[1] & 0xF6) == 0xF0:
+            return "audio/aac"
+    if extension == ".flac" and header.startswith(b"fLaC"):
+        return "audio/flac"
+    if extension == ".ogg" and header.startswith(b"OggS"):
+        return "audio/ogg"
     # Fallback check for RIFF WAVE / AVI
     if len(header) >= 12 and header[:4] == b"RIFF":
         if header[8:12] == b"WAVE" and extension == ".wav":
             return "audio/wav"
         if header[8:12] == b"AVI " and extension == ".avi":
             return "video/x-msvideo"
-    # Fallback check for ISO BMFF ftyp box (MP4 / MOV)
-    if len(header) >= 12 and header[4:8] == b"ftyp" and extension in {".mp4", ".mov"}:
+    # Fallback check for ISO BMFF ftyp box (MP4 / M4A / MOV)
+    if len(header) >= 12 and header[4:8] == b"ftyp" and extension in {".mp4", ".m4a", ".mov"}:
         brand = header[8:12]
         if brand == b"qt  " or extension == ".mov":
             return "video/quicktime"
+        if extension == ".m4a" or brand.startswith(b"M4A"):
+            return "audio/mp4"
         return "video/mp4"
     return None
 

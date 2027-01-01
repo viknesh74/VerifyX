@@ -486,7 +486,8 @@ export function AnalysisReportView({
               Acoustic Waveform & Synthetic Speech Timeline
             </h3>
             <span className="font-mono text-xs text-[#8994A8]">
-              Duration: {details.duration_seconds ?? '—'}s • Sample Rate: {details.sample_rate ?? '—'} Hz
+              Duration: {details.duration_seconds ?? '—'}s • Sample Rate: {details.original_sample_rate ?? details.sample_rate ?? '—'} Hz
+              {details.extracted_from_container ? ` • Source: ${details.source_container || 'Container'} Audio Track` : ''}
             </span>
           </div>
 

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FileCheck2, Hash, ScanLine, Shield, UploadCloud, X } from 'lucide-react';
+import { AlertCircle, FileCheck2, Hash, ScanLine, Shield, UploadCloud, X } from 'lucide-react';
 
 interface ForensicDropzoneProps {
   title: string;
@@ -30,10 +30,38 @@ export function ForensicDropzone({
 }: ForensicDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    onSelectFile(files[0]);
+    const file = files[0];
+    const allowedExts = accept
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item.startsWith('.'));
+    const dotIdx = file.name.lastIndexOf('.');
+    const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : '';
+
+    if (allowedExts.length > 0 && (!ext || !allowedExts.includes(ext))) {
+      setValidationError(
+        `Unsupported file extension '${ext || 'unknown'}'. Allowed formats: ${supportedFormats.join(', ')}.`
+      );
+      onSelectFile(null);
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
+
+    if (file.size > maxSizeMb * 1024 * 1024) {
+      setValidationError(
+        `File size (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the ${maxSizeMb} MB limit.`
+      );
+      onSelectFile(null);
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
+
+    setValidationError(null);
+    onSelectFile(file);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -126,6 +154,7 @@ export function ForensicDropzone({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
+                  setValidationError(null);
                   onSelectFile(null);
                   if (inputRef.current) inputRef.current.value = '';
                 }}
@@ -138,6 +167,13 @@ export function ForensicDropzone({
           </div>
         )}
       </div>
+
+      {validationError && (
+        <div className="rounded-xl border border-[#FF4D67]/45 bg-[#FF4D67]/10 px-4 py-3 text-sm text-[#FF4D67] flex items-start gap-2.5">
+          <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+          <span>{validationError}</span>
+        </div>
+      )}
 
       {/* Optional Reference Hash */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-end">

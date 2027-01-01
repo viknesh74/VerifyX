@@ -13,7 +13,15 @@ function detectMediaTypeFromFile(file: File): MediaType | null {
   if (name.endsWith('.mp4') || name.endsWith('.mov') || name.endsWith('.avi')) {
     return 'video';
   }
-  if (name.endsWith('.wav') || name.endsWith('.mp3')) {
+  if (
+    name.endsWith('.wav') ||
+    name.endsWith('.mp3') ||
+    name.endsWith('.m4a') ||
+    name.endsWith('.aac') ||
+    name.endsWith('.ogg') ||
+    name.endsWith('.flac') ||
+    name.endsWith('.webm')
+  ) {
     return 'audio';
   }
   if (name.endsWith('.pdf')) {
@@ -74,7 +82,7 @@ export function NewAnalysisPage() {
         {[
           { key: 'image' as MediaType, label: 'Image Detection', icon: ImageIcon, desc: 'JPG, JPEG, PNG, WEBP' },
           { key: 'video' as MediaType, label: 'Video Detection', icon: Film, desc: 'MP4, MOV, AVI' },
-          { key: 'audio' as MediaType, label: 'Audio Detection', icon: Mic, desc: 'WAV, MP3' },
+          { key: 'audio' as MediaType, label: 'Audio Detection', icon: Mic, desc: 'WAV, MP3, M4A, MP4, OGG, FLAC' },
           { key: 'document' as MediaType, label: 'Document Verify', icon: FileText, desc: 'PDF, JPG, PNG' },
         ].map((m) => {
           const Icon = m.icon;
@@ -104,8 +112,8 @@ export function NewAnalysisPage() {
       <ForensicDropzone
         title="Unified Forensic Intake"
         subtitle={`Target Engine: ${detectedType.toUpperCase()} Verification Pipeline`}
-        accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.avi,.wav,.mp3,.pdf"
-        supportedFormats={['JPG/PNG/WEBP', 'MP4/MOV/AVI', 'WAV/MP3', 'PDF']}
+        accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.avi,.wav,.mp3,.m4a,.aac,.ogg,.flac,.webm,.pdf"
+        supportedFormats={['JPG/PNG/WEBP', 'MP4/MOV/AVI', 'WAV/MP3/M4A/MP4/OGG', 'PDF']}
         selectedFile={selectedFile}
         onSelectFile={handleSelect}
         referenceSha256={referenceSha}
